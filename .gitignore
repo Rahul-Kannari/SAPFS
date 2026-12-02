@@ -31,3 +31,38 @@ logs/
 # System files
 .DS_Store
 Thumbs.db
+
+# Private keys and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+credentials.json
+secrets.json
+secrets/
+
+# Database backups and local databases
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+backups/
+
+# Python coverage and testing
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Temporary files
+*.tmp
+*.swp
+temp/
+tmp/
