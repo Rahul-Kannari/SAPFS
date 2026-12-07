@@ -3,8 +3,8 @@ import toast from 'react-hot-toast';
 import api, { studentsAPI } from '../../services/api';
 
 const AGENTS = [
-  { id:1, name:'Feature Engineering',  file:'feature_engineering_agent.py', icon:'⚙️',  color:'bg-blue-500',    desc:'Missing value handling, normalization, 28-feature extraction', status:'ready' },
-  { id:2, name:'Ensemble Prediction',  file:'ensemble_prediction_agent.py',  icon:'🤖', color:'bg-purple-500',  desc:'XGBoost + LightGBM + CatBoost + RF + BiLSTM stacking', status:'ready' },
+  { id:1, name:'Feature Engineering',  file:'feature_engineering_agent.py', icon:'⚙️',  color:'bg-blue-500',    desc:'Fold-safe KNN imputation, scaling, 31-feature causal extraction', status:'ready' },
+  { id:2, name:'Ensemble Prediction',  file:'ensemble_prediction_agent.py',  icon:'🤖', color:'bg-purple-500',  desc:'XGBoost + LightGBM + CatBoost + RF + BiLSTM-Attention OOF stacking', status:'ready' },
   { id:3, name:'Hyperparameter Opt.',  file:'optimization_agent.py',         icon:'🎯', color:'bg-amber-500',   desc:'Optuna 50-trial tuning for all base models', status:'ready' },
   { id:4, name:'Risk Detection',       file:'risk_warning_agent.py',          icon:'⚠️', color:'bg-red-500',     desc:'IsolationForest + XGB classifier — 4-tier risk', status:'ready' },
   { id:5, name:'Explainability',       file:'explainability_agent.py',        icon:'🔍', color:'bg-indigo-500',  desc:'SHAP force/waterfall/importance plots', status:'ready' },

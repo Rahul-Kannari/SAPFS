@@ -29,7 +29,7 @@ function WhatIfSimulator({ currentGpa, onSimulate, loading }) {
 
   const handleRun = () => {
     onSimulate({
-      current_gpa: currentGpa || 3.0,
+      current_gpa: currentGpa || 7.5,
       target_attendance: attendance,
       target_assignment_rate: assignmentRate / 100,
       target_backlogs: backlogs,
@@ -374,8 +374,10 @@ export default function PredictionsPage() {
   };
 
   const trendData = [
-    { sem: 'S1', accuracy: 88.2 }, { sem: 'S2', accuracy: 90.1 }, { sem: 'S3', accuracy: 91.4 },
-    { sem: 'S4', accuracy: 92.7 }, { sem: 'S5', accuracy: 93.8 }, { sem: 'S6', accuracy: 94.2 },
+    { metric: '±1.0 Tol', value: 90.3 },
+    { metric: '±0.5 Tol', value: 60.4 },
+    { metric: 'At-Risk F1', value: 72.9 },
+    { metric: 'ROC-AUC', value: 92.5 },
   ];
 
   return (
@@ -436,22 +438,22 @@ export default function PredictionsPage() {
         {/* What-If Simulator */}
         <WhatIfSimulator currentGpa={activeStudent?.cgpa || 7.5} onSimulate={handleSimulate} loading={simLoading} />
 
-        {/* Stacking Accuracy Trend */}
+        {/* Verified Student-Disjoint Benchmark Summary */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
           <div>
-            <h3 className="font-bold text-slate-800 dark:text-white text-sm">Stacking Ensemble Accuracy</h3>
-            <p className="text-xs text-slate-500">Historical accuracy across semesters</p>
+            <h3 className="font-bold text-slate-800 dark:text-white text-sm">Verified Student-Disjoint Benchmarks</h3>
+            <p className="text-xs text-slate-500">5-seed held-out evaluation (0–10 SGPA scale, &lt; 6.0 at-risk)</p>
           </div>
           <ResponsiveContainer width="100%" height={160}>
-            <LineChart data={trendData}>
-              <XAxis dataKey="sem" tick={{ fontSize: 10 }} />
-              <YAxis domain={[85, 96]} tick={{ fontSize: 10 }} />
+            <BarChart data={trendData}>
+              <XAxis dataKey="metric" tick={{ fontSize: 10 }} />
+              <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
               <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', fontSize: '11px' }} />
-              <Line type="monotone" dataKey="accuracy" stroke="#6366f1" strokeWidth={2.5} dot={{ fill: '#6366f1', r: 3 }} />
-            </LineChart>
+              <Bar dataKey="value" fill="#6366f1" radius={[6, 6, 0, 0]} />
+            </BarChart>
           </ResponsiveContainer>
           <div className="p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl text-xs text-indigo-800 dark:text-indigo-300 font-semibold">
-            Meta-Learner blending achieves 94.2% overall accuracy across diverse student profiles.
+            5-Seed Stacking: MAE 0.4763 · R² 0.6904 · ±1.0 SGPA Tol 90.31% · ROC-AUC 0.9250.
           </div>
         </div>
       </div>

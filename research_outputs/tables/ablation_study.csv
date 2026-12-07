@@ -1,0 +1,13 @@
+Configuration,MAE,RMSE,R2,TolAcc_050,AtRisk_F1,ROC_AUC,Delta_MAE_vs_Full,Rel_Change_Pct
+1. Best Individual Tree (catboost),0.4695,0.5952,0.6902,0.6141,0.7018,0.9154,0.0047,1.01
+2. 4-Model Tree Ridge Stacking,0.4697,0.596,0.6894,0.6094,0.7065,0.9154,0.0049,1.05
+"3. 5-Model Hybrid Ridge Stacking (Full, Tuned)",0.4648,0.5901,0.6954,0.6141,0.7091,0.9153,0.0,0.0
+4. Hybrid Stacking w/o Engineered Features,0.4678,0.5923,0.6932,0.607,0.7093,0.9158,0.003,0.65
+5. Hybrid Stacking w/o Historical Features,0.4692,0.594,0.6914,0.6122,0.7105,0.9152,0.0044,0.95
+6. Hybrid Stacking w/o Behavioral Features,0.4707,0.5955,0.6899,0.6075,0.7188,0.9159,0.0059,1.27
+7. Hybrid Stacking w/o Attendance Features,0.4656,0.5914,0.6941,0.6179,0.6993,0.916,0.0008,0.17
+8. Hybrid Stacking w/o Assignment Features,0.4643,0.5894,0.6961,0.6156,0.7055,0.916,-0.0005,-0.11
+9. BiLSTM (without Attention),0.4796,0.6085,0.6762,0.6042,0.704,0.9117,0.0148,3.18
+10. BiLSTM (with Attention),0.4752,0.6018,0.6833,0.6056,0.6938,0.9129,0.0104,2.24
+11. Hybrid Stacking (Default Hyperparameters),0.4669,0.5916,0.6939,0.6165,0.7126,0.9162,0.0021,0.45
+12. Hybrid Stacking (Optuna-Tuned Hyperparameters),0.4648,0.5901,0.6954,0.6141,0.7091,0.9153,0.0,0.0

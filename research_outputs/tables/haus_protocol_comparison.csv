@@ -1,0 +1,6 @@
+Protocol,Stack5_MAE,HAUS_MAE,Stack5_R2,HAUS_R2,Stack5_F1,HAUS_F1
+Protocol B: Student-Disjoint (Seed 42),0.4648,0.4648,0.6954,0.6954,0.7097,0.7131
+Protocol C: Chronological (t<=4 -> t>=6),0.494,0.4937,0.6782,0.6784,0.728,0.7282
+Protocol E: Rolling-Origin (Train t<4 -> Test t=4),0.4946,0.5013,0.6728,0.6646,0.726,0.7245
+Protocol E: Rolling-Origin (Train t<5 -> Test t=5),0.4732,0.4729,0.7026,0.7028,0.7722,0.7698
+Protocol E: Rolling-Origin (Train t<6 -> Test t=6),0.4809,0.4837,0.6954,0.6926,0.754,0.7505

@@ -1,0 +1,10 @@
+Component,Mean_ms,Std_ms,P95_ms
+Standalone 5-Model Inference (no agents),389.42,330.45,377.17
+Full 8-Agent Orchestrator Pipeline,448.33,395.24,420.15
+  Agent: FeatureEngineeringAgent,40.92,2.21,43.8
+  Agent: OptimizationAgent,0.68,0.47,1.0
+  Agent: EnsemblePredictionAgent,310.52,268.36,298.8
+  Agent: ForecastingAgent,0.12,0.32,1.0
+  Agent: RiskWarningAgent,17.64,1.23,18.0
+  Agent: ExplainabilityAgent,68.2,126.34,49.0
+  Agent: RecommendationAgent,0.04,0.2,0.0

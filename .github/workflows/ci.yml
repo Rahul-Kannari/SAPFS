@@ -2,9 +2,11 @@ name: SAPFS CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, research-grade-validation]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
 
 jobs:
   backend-tests:

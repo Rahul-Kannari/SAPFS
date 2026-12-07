@@ -1,0 +1,2 @@
+Metric,N_Samples,Completeness_MAE_MeanBase,Completeness_Max_MeanBase,Completeness_MAE_ZeroBase,Background_Sensitivity_Spearman,Top10_Feature_Jaccard_ZeroVsMean,Timestep_IG_vs_Occlusion_Spearman,Joint_vs_LinearHybrid_Spearman,Joint_vs_LinearHybrid_MAE,Linear_TreeSHAP_ms_per_sample,Joint_HAUS_Perturb_ms_per_sample
+BiLSTM Integrated Gradients (50 steps),200,0.00152,0.01323,0.75348,0.998,1.0,0.7212,0.9213,0.009,96.43,263.87

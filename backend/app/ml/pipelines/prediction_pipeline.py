@@ -301,7 +301,9 @@ class PredictionPipeline:
                 att_penalty = max(0.0, (75.0 - features["attendance_pct"]) * 0.016)
                 final_gpa = min(4.0, max(0.0, final_gpa - backlog_penalty - att_penalty))
                 base_preds = {k: round(min(4.0, max(0.0, v - backlog_penalty - att_penalty)), 2) for k, v in base_preds.items()}
-            confidence = 0.942
+            pred_spread = float(np.std(list(base_preds.values()))) if len(base_preds) > 1 else 0.25
+            confidence = float(np.clip(1.0 - (pred_spread / 2.5), 0.50, 0.95))
+            confidence_note = "Derived from inter-model spread (legacy v1); use /api/v1/agents/predict-v2 for conformal intervals"
         else:
             # Rule-based fallback
             cgpa = features["cgpa"]
@@ -309,7 +311,8 @@ class PredictionPipeline:
             assign = features["assignment_rate"]
             gpa_adj = ((att - 75) / 100 * 0.4) + (assign - 0.8) * 0.3
             final_gpa = min(10.0, max(0.0, cgpa + gpa_adj))
-            confidence = 0.85
+            confidence = 0.65
+            confidence_note = "Rule-based fallback (v1 artifacts unavailable); not a calibrated probability"
             base_preds = {
                 "xgboost": round(final_gpa + 0.05, 2),
                 "lightgbm": round(final_gpa + 0.03, 2),
@@ -335,10 +338,13 @@ class PredictionPipeline:
             "predicted_gpa": round(final_gpa, 2),
             "risk_level": risk_level,
             "confidence": round(confidence, 4),
+            "confidence_note": confidence_note,
+            "is_calibrated_probability": False,
             "base_models": base_preds,
             "meta_learner": "Ridge Stacking Regressor",
             "feature_importance": feature_importance,
             "shap_values": shap_values,
+            "shap_method": "heuristic_legacy_v1",
             "recommendations": recommendations,
             "features_used": features,
             "architecture": "Figure 3.3: Stacking Ensemble Architecture (XGBoost + LightGBM + CatBoost + Random Forest + BiLSTM+Attention)"

@@ -1,0 +1,8 @@
+Scenario,N,Fixed_Cov90,Fixed_Width90,Norm_Cov90,Norm_Width90,Cluster_Norm_Cov90,Cluster_Norm_Width90
+Overall Held-Out Test (Seed 42),2107,0.9136,1.9724,0.9122,1.9735,0.9891,3.1151
+History L=1 (Cold Start),301,0.8837,1.9724,0.8804,1.96,0.9934,3.0888
+History L>=4 (Mature),1204,0.9236,1.9724,0.9269,1.9909,0.9925,3.1436
+At-Risk Subgroup (y_true < 6.0),501,0.8543,1.9724,0.8503,1.9827,0.976,3.1314
+Not At-Risk Subgroup (y_true >= 6.0),1606,0.9321,1.9724,0.9315,1.9706,0.9932,3.1101
+20% MCAR Missing Features,2107,0.8899,1.9724,0.9084,2.0823,0.9905,3.2869
+Chronological Distribution Shift (t<=4 -> t>=6),4000,0.8748,1.9121,0.86,1.841,0.86,1.841

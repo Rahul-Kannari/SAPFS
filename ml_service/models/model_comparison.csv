@@ -1,7 +1,15 @@
-Model,Full Name,Accuracy,Precision,Recall,Specificity,F1 Score,ROC-AUC,MAE,RMSE,R²
-Xgboost,eXtreme Gradient Boosting,99.90%,95.80%,93.20%,98.00%,94.50%,0.9950,0.1170,0.1480,0.9790
-Lightgbm,Light Gradient Boosting Machine,99.90%,95.60%,93.10%,97.90%,94.30%,0.9940,0.1170,0.1480,0.9790
-Catboost,Categorical Boosting,99.90%,95.30%,92.20%,97.80%,93.80%,0.9950,0.1180,0.1490,0.9790
-Random Forest,Random Forest Regressor,99.90%,95.70%,93.00%,97.90%,94.30%,0.9950,0.1170,0.1480,0.9790
-Bilstm Attention,Bidirectional LSTM + Attention,99.70%,94.80%,92.50%,97.50%,93.60%,0.9920,0.1250,0.1580,0.9760
-Stacking Ensemble,Stacking Ensemble (Meta: Ridge),99.90%,96.20%,93.80%,98.20%,95.00%,0.9960,0.1160,0.1460,0.9790
+Model,Full Name,MAE,RMSE,R2,TolAcc(Â±0.5),ClsAcc,Precision,Recall,Specificity,F1,ROC-AUC,MCC
+Mean Baseline,Training-Set Mean Baseline,0.8545,1.0709,-0.0030,36.59%,76.22%,0.00%,0.00%,100.00%,0.00%,0.5000,0.0000
+Persistence Baseline,Previous-Semester Persistence,0.5115,0.6445,0.6367,57.14%,86.14%,71.20%,70.06%,91.16%,70.62%,0.9111,0.6156
+Linear Regression,Ordinary Least Squares,0.4652,0.5923,0.6932,61.41%,87.23%,77.36%,65.47%,94.02%,70.92%,0.9157,0.6317
+Ridge Regression,Ridge Linear Regression,0.4653,0.5924,0.6931,61.46%,87.28%,77.41%,65.67%,94.02%,71.06%,0.9156,0.6333
+Decision Tree,Decision Tree Regressor,0.4884,0.6190,0.6650,59.23%,86.95%,75.22%,67.27%,93.09%,71.02%,0.9104,0.6280
+Random Forest,Random Forest Regressor,0.4704,0.5970,0.6883,61.08%,86.57%,72.52%,70.06%,91.72%,71.27%,0.9159,0.6252
+Xgboost,eXtreme Gradient Boosting,0.4703,0.5978,0.6875,61.37%,87.09%,75.50%,67.66%,93.15%,71.37%,0.9156,0.6323
+Lightgbm,Light Gradient Boosting Machine,0.4719,0.5995,0.6857,60.56%,86.57%,73.39%,68.26%,92.28%,70.73%,0.9143,0.6210
+Catboost,Categorical Boosting,0.4695,0.5952,0.6902,61.41%,86.28%,72.65%,67.86%,92.03%,70.18%,0.9154,0.6134
+Lstm,Unidirectional LSTM,0.4682,0.5961,0.6892,61.41%,86.43%,73.52%,67.07%,92.47%,70.15%,0.9167,0.6149
+Bilstm,Bidirectional LSTM,0.4796,0.6085,0.6762,60.42%,86.71%,74.83%,66.47%,93.03%,70.40%,0.9117,0.6205
+Bilstm Attention,Bidirectional LSTM + Attention,0.4752,0.6018,0.6833,60.56%,85.71%,70.75%,68.06%,91.22%,69.38%,0.9129,0.6009
+Stacking 4,4-Model Tree Ridge Stacking,0.4697,0.5960,0.6894,60.94%,86.47%,72.98%,68.46%,92.09%,70.65%,0.9154,0.6193
+Stacking 5,5-Model Hybrid Ridge Stacking,0.4648,0.5901,0.6954,61.41%,86.57%,73.09%,68.86%,92.09%,70.91%,0.9153,0.6224

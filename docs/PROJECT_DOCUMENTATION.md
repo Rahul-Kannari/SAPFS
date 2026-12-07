@@ -94,10 +94,10 @@ Raw Student Data
        │
        ├──────────────────────────────┐
        ▼                              ▼
-[2.4 XGBoost Training]     [2.5 LSTM Training]
-  Optuna Hypertuning         4-semester sequences
-  300 estimators             2 LSTM layers (128+64)
-  MAE ≈ 0.31                 Early stopping
+[2.4 Tree Base Learners]    [2.5 BiLSTM-Attention]
+  Optuna Hypertuning         4-semester sequences (seq_len=4)
+  XGB / LGBM / CB / RF       Masking(0.0) + EarlyStopping
+  Fold-isolated OOF          MAE ~ 0.475–0.484 (v3/Phase II)
        │                              │
        └──────────┬───────────────────┘
                   ▼
@@ -193,7 +193,7 @@ Frontend      Backend API      ML Pipeline      Database
 | 4 | LSTM for sequential academic data | 2019 | 87% | High data requirement |
 | 5 | XGBoost academic prediction | 2020 | 89% | Static features only |
 | 6 | Hybrid CNN-LSTM | 2022 | 91% | Complex, not explainable |
-| **SAPFS** | **XGBoost+LSTM+SHAP** | **2025** | **92.7%** | **Our work** |
+| **SAPFS (Phase I/II)** | **XGB+LGBM+CB+RF + BiLSTM-Attn + HAUS** | **2026** | **0.4756 MAE / 0.691 R²** | **90.30% Tol (±1.0 SGPA), OULAD AUC 0.9087** |
 
 ---
 
@@ -235,16 +235,14 @@ Frontend      Backend API      ML Pipeline      Database
 5. Average SGPA (last 2 semesters): recency-weighted
 
 ### Phase 3: Model Training
-1. **XGBoost**: Optuna hyperparameter tuning (50 trials), 5-fold CV
-2. **LSTM**: 4-semester rolling window, 2 layers (128+64), EarlyStopping
-3. **Isolation Forest**: Anomaly detection (contamination=10%)
-4. **Ensemble**: Weighted combination (XGB 60% + LSTM 40%)
+1. **Tabular Tree Learners (XGBoost, LightGBM, CatBoost, Random Forest)**: Optuna HPO (3-fold student-disjoint CV), fold-isolated imputation and standardization across 31 temporally non-anticipatory features.
+2. **Temporal Sequence Branch (BiLSTM-Attention)**: 4-semester rolling window (`Masking(0.0)`), EarlyStopping + ReduceLROnPlateau.
+3. **Ensemble & Uncertainty Meta-Layer**: 4-fold/5-fold student-disjoint Out-of-Fold (OOF) stacking (`Fixed Ridge` & `HAUS-SAPFS Softmax Gating`), Isotonic risk calibration (`SGPA < 6.0`), and Normalized Split Conformal intervals.
 
 ### Phase 4: Evaluation
-- Primary: MAE, RMSE, R² for regression
-- Secondary: Classification report for risk level
-- Accuracy: % predictions within ±0.5 GPA points
-- Cross-validation: 5-fold stratified
+- Primary: MAE, RMSE, R², and Tolerance Accuracy (`±0.50` and `±1.00 SGPA` separately from binary classification accuracy)
+- At-Risk Classification (`SGPA < 6.0`): F1-Score, ROC-AUC, PR-AUC, Brier Score, ECE
+- Protocols: 5-seed Student-Disjoint Holdout, Chronological (`t<=4 -> t>=6`), Rolling-Origin (`t=4,5,6`), UCI Math (`N=395`), and OULAD (`N=32,593`, Weeks 4/8/12)
 
 ### Phase 5: Deployment
 - Docker containerization (backend + frontend + db)
@@ -256,30 +254,20 @@ Frontend      Backend API      ML Pipeline      Database
 
 ## TESTING REPORT
 
-### Unit Tests
-| Module | Tests | Pass | Fail | Coverage |
-|--------|-------|------|------|----------|
-| Auth API | 12 | 12 | 0 | 94% |
-| Student CRUD | 18 | 17 | 1 | 91% |
-| ML Pipeline | 15 | 15 | 0 | 88% |
-| Prediction Engine | 20 | 19 | 1 | 86% |
+### Automated Test Suites & ML Benchmarks
+- `backend/tests/`: Pytest suite covering Auth (`test_auth.py`), Student CRUD (`test_students.py`), Leakage Prevention (`test_leakage.py`), and Predictions (`test_predictions.py`).
+- `ml_service/test_models.py`: Leakage-free disjoint verification on independent holdout cohort.
+- `verify_research_results.py`: Independent CSV-to-metric recalculation and split-overlap check.
 
-### Integration Tests
-| Scenario | Status |
-|----------|--------|
-| Login → Dashboard flow | ✅ Pass |
-| Create student → Predict | ✅ Pass |
-| Bulk attendance marking | ✅ Pass |
-| PDF report generation | ✅ Pass |
-| Email notification trigger | ✅ Pass |
-
-### ML Model Evaluation
-| Metric | XGBoost | LSTM | Hybrid |
-|--------|---------|------|--------|
-| MAE | 0.31 | 0.38 | 0.28 |
-| RMSE | 0.42 | 0.49 | 0.38 |
-| R² Score | 0.921 | 0.894 | 0.934 |
-| Accuracy (±0.5) | 91.4% | 89.8% | **92.7%** |
+### ML Model Evaluation (5-Seed Student-Disjoint Held-Out Results)
+| Metric | Best Solo Tree (v3) | BiLSTM-Attention | Fixed Stacking-5 | HAUS-SAPFS (Phase II) |
+|--------|---------------------|------------------|------------------|-----------------------|
+| MAE (SGPA) | 0.4794 | 0.4836 | **0.4753** | 0.4756 |
+| RMSE (SGPA) | 0.6133 | 0.6184 | **0.6082** | 0.6085 |
+| R² Score | 0.6861 | 0.6808 | **0.6913** | 0.6910 |
+| Tol (±1.0 SGPA) | 90.11% | 89.84% | **90.43%** | 90.30% |
+| At-Risk F1 (`<6.0`) | 0.7224 | 0.7082 | 0.7262 | **0.7276** |
+| ROC-AUC | 0.9254 | 0.9219 | **0.9256** | 0.9252 |
 
 ---
 
