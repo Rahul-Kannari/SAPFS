@@ -1,0 +1,6 @@
+Configuration,MAE,RMSE,R2,TolAcc_050,AtRisk_F1,ROC_AUC,Brier_Score,Delta_MAE_vs_HAUS
+Full HAUS-SAPFS (Adaptive + Disagreement + Calibrated + NormConf),0.4648,0.5902,0.6954,0.617,0.7131,0.9152,0.0939,0.0
+w/o History-Adaptive Gating (Fixed Ridge Stacking-5),0.4648,0.5901,0.6954,0.616,0.7097,0.9151,0.0944,0.0
+w/o Temporal BiLSTM Branch (HAUS 4-Tree Adaptive),0.4688,0.5953,0.6901,0.6127,0.7073,0.9152,0.0939,0.004
+w/o Disagreement Features (HAUS History-Only),0.4649,0.5902,0.6953,0.6151,0.7131,0.9152,0.0939,0.0001
+w/o History-Length Features (HAUS Completeness+Disagree),0.4649,0.5902,0.6954,0.6156,0.7118,0.9152,0.0939,0.0001

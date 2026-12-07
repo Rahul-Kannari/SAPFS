@@ -98,10 +98,11 @@ class FeatureEngineeringAgent:
                 df[c] = np.nan
         return df
 
-    # ── Stage 1: Causal Per-Student Feature Extraction ──────
+    # ── Stage 1: Temporally Non-Anticipatory Per-Student Feature Extraction ──
     def extract_features(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Compute causal engineered features using ONLY observations at or prior to cutoff t.
+        Compute temporally non-anticipatory predictors using ONLY observations
+        recorded at or prior to cutoff t (not claimed as structural causal effects).
         Preserves exact input row ordering.
         """
         df = self._normalize_input_aliases(df)

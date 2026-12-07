@@ -66,3 +66,12 @@ htmlcov/
 *.swp
 temp/
 tmp/
+
+# External research datasets
+/research_outputs/external_data/
+
+# Individual research predictions
+/research_outputs/predictions/
+
+# Generated research evidence archive
+/SAPFS_FINAL_RESEARCH_EVIDENCE.zip

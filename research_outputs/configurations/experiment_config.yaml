@@ -1,0 +1,56 @@
+# SAPFS Phase II Reproducibility & Experimental Configuration
+project: "Smart Academic Performance Forecasting System (SAPFS)"
+phase: "Phase II — HAUS-SAPFS & Longitudinal External Validation"
+random_seeds:
+  primary_benchmark: [42, 123, 2026, 2027, 3407]
+  oulad_external: 42
+  reproduced_sota: 42
+  explainability_sample_seed: 42
+
+datasets:
+  sapfs_synthetic_longitudinal:
+    n_students: 2000
+    max_semesters: 8
+    target: "next_sgpa"
+    at_risk_threshold_sgpa: 6.0
+    n_canonical_features: 31
+    sequence_length: 4
+    split_protocol: "student_disjoint_70_15_15"
+    oof_folds_seed42: 5
+    oof_folds_other_seeds: 4
+  oulad_uci_349:
+    source_url: "https://archive.ics.uci.edu/static/public/349/open+university+learning+analytics+dataset.zip"
+    license: "CC BY 4.0"
+    total_enrollments: 32593
+    unique_students: 28785
+    target: "y_at_risk (Fail or Withdrawn = 1; Pass or Distinction = 0)"
+    temporal_cutoffs_weeks: [4, 8, 12]
+    split_protocols:
+      - "Student-Disjoint Holdout (GroupShuffleSplit on id_student: 70/15/15)"
+      - "Presentation Chronological Holdout (Train 2013B/2013J -> Test 2014B/2014J, student-disjoint filtered)"
+
+haus_gating:
+  model_order: ["xgboost", "lightgbm", "catboost", "random_forest", "bilstm_attention"]
+  meta_features:
+    - "semesters_completed_norm"
+    - "has_prev_sgpa"
+    - "feature_completeness"
+    - "rolling_volatility"
+    - "disagreement_d"
+    - "disagreement_iqr"
+    - "tree_seq_gap"
+  optimizer: "L-BFGS-B (scipy.optimize.minimize)"
+  l2_reg: 25.0
+  entropy_reg: 0.005
+  simplex_constraint: "w_m(x) >= 0, sum_m w_m(x) = 1"
+
+conformal_uncertainty:
+  alpha_levels: [0.10, 0.05]
+  normalized_residual_estimator: "Ridge(alpha=10.0) on training OOF log(|y - y_hat| + eps)"
+  cluster_quantile_support: true
+
+review_policy_tiers:
+  tier1: "CONFIDENT_AT_RISK (Immediate Escalation)"
+  tier2: "UNCERTAIN_HIGH_DISAGREEMENT (Faculty Manual Review)"
+  tier3: "BORDERLINE_OR_INCOMPLETE (Preventive Check-In)"
+  tier4: "CONFIDENT_SAFE (Automated Tracking)"

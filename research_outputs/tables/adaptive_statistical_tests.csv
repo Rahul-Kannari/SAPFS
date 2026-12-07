@@ -1,0 +1,7 @@
+Comparison,N_Students,Comp_MAE,HAUS_MAE,Mean_Diff_Comp_Minus_HAUS,CI95_Lo,CI95_Hi,Cohens_d,p_Wilcoxon,p_Permutation,p_Wilcoxon_Holm,p_Perm_Holm,Significant_Pos_005
+persistence_baseline vs haus_full,301,0.5115,0.4648,0.04662,0.03723,0.05608,0.5841,0.0,0.0,0.0,0.0,True
+ridge_regression vs haus_full,301,0.4653,0.4648,0.00042,-0.00407,0.00475,0.0108,0.191825,0.847,0.575474,1.0,False
+best_individual_tree vs haus_full,301,0.4695,0.4648,0.00468,0.00148,0.00839,0.1517,0.001629,0.0094,0.006516,0.0376,True
+stacking_4 vs haus_full,301,0.4697,0.4648,0.00487,0.00162,0.00803,0.1721,0.000136,0.0028,0.000679,0.014,True
+stacking_5 vs haus_full,301,0.4648,0.4648,-4e-05,-0.00099,0.00094,-0.0044,0.941186,0.9386,0.941186,1.0,False
+haus_no_disagree vs haus_full,301,0.4649,0.4648,1e-05,-0.00018,0.00018,0.0087,0.359603,0.8769,0.719206,1.0,False

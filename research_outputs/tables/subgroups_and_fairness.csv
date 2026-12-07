@@ -1,0 +1,10 @@
+Dataset,Subgroup,N,AtRisk_Rate,MAE,RMSE,TolAcc_100,NormConf90_Cov,AtRisk_F1,ROC_AUC,TPR_Recall
+SAPFS-Longitudinal-v3 (Test),Performance: Severe At-Risk (<5.5),271,1.0,0.5923,0.7371,0.8266,0.8081,,,
+SAPFS-Longitudinal-v3 (Test),Performance: Borderline (5.5-6.5),550,0.4182,0.4552,0.5767,0.9291,0.9255,0.5346,0.6679,0.5043
+SAPFS-Longitudinal-v3 (Test),Performance: Solid (6.5-8.0),1025,0.0,0.3925,0.497,0.9649,0.96,,,
+SAPFS-Longitudinal-v3 (Test),Performance: High Achiever (>=8.0),261,0.0,0.6371,0.7594,0.8123,0.8046,,,
+SAPFS-Longitudinal-v3 (Test),History: L=1 (Cold Start),301,0.1628,0.482,0.6068,0.8904,0.8804,0.6061,0.8812,0.6122
+SAPFS-Longitudinal-v3 (Test),History: L=2-3 (Developing),602,0.2342,0.4739,0.6157,0.9086,0.8987,0.6894,0.912,0.6454
+SAPFS-Longitudinal-v3 (Test),History: L>=4 (Mature),1204,0.2583,0.456,0.5726,0.9311,0.9269,0.7406,0.9221,0.7299
+SAPFS-Longitudinal-v3 (Test),Completeness: Incomplete (<1.0),301,0.1628,0.482,0.6068,0.8904,0.8804,0.6061,0.8812,0.6122
+SAPFS-Longitudinal-v3 (Test),Completeness: Complete (=1.0),1806,0.2503,0.462,0.5874,0.9236,0.9175,0.7252,0.9191,0.7035

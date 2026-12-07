@@ -286,3 +286,243 @@ def evaluate_risk_classification(
         "confusion_matrix": cm,
         "labels": labels,
     }
+
+
+class NormalizedConformalRegressor:
+    """
+    Heteroscedastic Normalized Split Conformal Prediction:
+      1. Estimates positive uncertainty scale sigma(x) strictly on training OOF residuals:
+           log(|y_oof - y_hat_oof| + eps) ~ Ridge(u(x))
+      2. Calibrates normalized scores s_i = |y_i - y_hat_i| / sigma(x_i) on disjoint df_cal
+         (supporting both observation-level and student-cluster quantiles).
+      3. Constructs adaptive intervals C_alpha(x) = [y_hat - q_alpha * sigma(x), y_hat + q_alpha * sigma(x)].
+    """
+
+    def __init__(self, alphas: Tuple[float, ...] = (0.10, 0.05), min_sigma: float = 0.15, max_sigma: float = 2.50):
+        from sklearn.linear_model import Ridge
+        from sklearn.preprocessing import StandardScaler
+
+        self.alphas = alphas
+        self.min_sigma = min_sigma
+        self.max_sigma = max_sigma
+        self.scale_scaler = StandardScaler()
+        self.scale_model = Ridge(alpha=20.0)
+        self.fallback_sigma = 0.50
+        self.quantiles: Dict[float, float] = {}
+        self.cluster_quantiles: Dict[float, float] = {}
+        self.is_scale_fitted = False
+
+    def fit_difficulty_estimator(self, X_meta_train: np.ndarray, y_train_true: np.ndarray, y_train_pred: np.ndarray):
+        abs_res = np.abs(np.asarray(y_train_true, dtype=float) - np.asarray(y_train_pred, dtype=float))
+        self.fallback_sigma = float(np.clip(np.mean(abs_res), self.min_sigma, self.max_sigma))
+        X_m = np.asarray(X_meta_train, dtype=float)
+        if len(X_m) >= 20 and X_m.shape[1] >= 1:
+            Xs = self.scale_scaler.fit_transform(X_m)
+            y_log = np.log(abs_res + 0.05)
+            self.scale_model.fit(Xs, y_log)
+            self.is_scale_fitted = True
+        return self
+
+    def predict_sigma(self, X_meta: np.ndarray) -> np.ndarray:
+        if not self.is_scale_fitted:
+            return np.full(len(X_meta), self.fallback_sigma, dtype=float)
+        Xs = self.scale_scaler.transform(np.asarray(X_meta, dtype=float))
+        raw_log = self.scale_model.predict(Xs)
+        sigma = np.exp(np.clip(raw_log, np.log(self.min_sigma), np.log(self.max_sigma)))
+        return np.clip(sigma, self.min_sigma, self.max_sigma)
+
+    def fit(
+        self,
+        y_cal_true: np.ndarray,
+        y_cal_pred: np.ndarray,
+        X_meta_cal: np.ndarray,
+        cal_student_ids: Optional[np.ndarray] = None,
+    ):
+        sigmas = self.predict_sigma(X_meta_cal)
+        scores = np.abs(np.asarray(y_cal_true, dtype=float) - np.asarray(y_cal_pred, dtype=float)) / sigmas
+        n = len(scores)
+        for alpha in self.alphas:
+            q_level = min(1.0, np.ceil((n + 1) * (1.0 - alpha)) / max(n, 1))
+            self.quantiles[alpha] = float(np.quantile(scores, q_level))
+
+            if cal_student_ids is not None and len(np.unique(cal_student_ids)) >= 10:
+                sids = np.asarray(cal_student_ids)
+                # Student-cluster conservative max score per student
+                cluster_max = np.array([np.max(scores[sids == s]) for s in np.unique(sids)], dtype=float)
+                m_c = len(cluster_max)
+                q_c_level = min(1.0, np.ceil((m_c + 1) * (1.0 - alpha)) / max(m_c, 1))
+                self.cluster_quantiles[alpha] = float(np.quantile(cluster_max, q_c_level))
+            else:
+                self.cluster_quantiles[alpha] = self.quantiles[alpha]
+        return self
+
+    def predict_intervals(
+        self,
+        y_pred: np.ndarray,
+        X_meta: np.ndarray,
+        alpha: float = 0.10,
+        use_cluster_quantile: bool = False,
+        clip_range: Tuple[float, float] = (0.0, 10.0),
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        sigma = self.predict_sigma(X_meta)
+        q_dict = self.cluster_quantiles if use_cluster_quantile and self.cluster_quantiles else self.quantiles
+        q = q_dict.get(alpha, 1.96)
+        half = q * sigma
+        lo = np.clip(y_pred - half, clip_range[0], clip_range[1])
+        hi = np.clip(y_pred + half, clip_range[0], clip_range[1])
+        return lo, hi, sigma
+
+    def evaluate(
+        self,
+        y_test_true: np.ndarray,
+        y_test_pred: np.ndarray,
+        X_meta_test: np.ndarray,
+        clip_range: Tuple[float, float] = (0.0, 10.0),
+        use_cluster_quantile: bool = False,
+    ) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        for alpha in self.alphas:
+            lo, hi, sigma = self.predict_intervals(
+                y_test_pred, X_meta_test, alpha=alpha, use_cluster_quantile=use_cluster_quantile, clip_range=clip_range
+            )
+            covered = (y_test_true >= lo) & (y_test_true <= hi)
+            widths = hi - lo
+            nominal = int(round((1.0 - alpha) * 100))
+            out[f"normalized_conformal_{nominal}"] = {
+                "nominal_coverage": round(1.0 - alpha, 2),
+                "empirical_coverage": round(float(np.mean(covered)), 4),
+                "avg_interval_width": round(float(np.mean(widths)), 4),
+                "width_std": round(float(np.std(widths)), 4),
+                "width_q10": round(float(np.quantile(widths, 0.10)), 4),
+                "width_q90": round(float(np.quantile(widths, 0.90)), 4),
+                "mean_sigma": round(float(np.mean(sigma)), 4),
+            }
+        return out
+
+
+class UncertaintyAwareReviewPolicy:
+    """
+    Multi-criteria uncertainty-aware academic triage policy replacing naive threshold-only alerts.
+    Outcomes:
+      - 'Routine monitoring'
+      - 'Preventive academic support'
+      - 'Priority faculty review'
+      - 'Insufficient evidence - manual assessment required'
+    Note: Students are never labeled failing solely because their conformal interval spans the cutoff.
+    """
+
+    OUTCOMES = (
+        "Routine monitoring",
+        "Preventive academic support",
+        "Priority faculty review",
+        "Insufficient evidence - manual assessment required",
+    )
+
+    def __init__(
+        self,
+        threshold: float = 6.0,
+        high_risk_prob: float = 0.60,
+        mod_risk_prob: float = 0.30,
+        min_completeness: float = 0.85,
+        disagreement_threshold: float = 0.35,
+    ):
+        self.threshold = threshold
+        self.high_risk_prob = high_risk_prob
+        self.mod_risk_prob = mod_risk_prob
+        self.min_completeness = min_completeness
+        self.disagreement_threshold = disagreement_threshold
+
+    def decide_single(
+        self,
+        predicted_sgpa: float,
+        calibrated_risk_prob: float,
+        interval_90: Tuple[float, float],
+        disagreement_d: float,
+        completeness: float = 1.0,
+    ) -> str:
+        lo, hi = float(interval_90[0]), float(interval_90[1])
+        crosses_boundary = (lo < self.threshold) and (hi >= self.threshold)
+        high_disagreement = float(disagreement_d) >= self.disagreement_threshold
+
+        # Defer to human advisor when input history is incomplete or boundary uncertainty is high
+        if float(completeness) < self.min_completeness or (high_disagreement and crosses_boundary and 0.25 <= calibrated_risk_prob <= 0.70):
+            return "Insufficient evidence - manual assessment required"
+
+        # High confidence high-risk flag
+        if calibrated_risk_prob >= self.high_risk_prob or (predicted_sgpa < self.threshold and calibrated_risk_prob >= 0.45):
+            return "Priority faculty review"
+
+        # Moderate / preventive boundary support
+        if calibrated_risk_prob >= self.mod_risk_prob or (lo < self.threshold and calibrated_risk_prob >= 0.22):
+            return "Preventive academic support"
+
+        return "Routine monitoring"
+
+    def evaluate_policy(
+        self,
+        y_true: np.ndarray,
+        y_pred: np.ndarray,
+        risk_probs: np.ndarray,
+        lo90: np.ndarray,
+        hi90: np.ndarray,
+        disagreement_d: np.ndarray,
+        completeness: np.ndarray,
+    ) -> Dict[str, Any]:
+        y_true_risk = (np.asarray(y_true) < self.threshold).astype(int)
+        n = len(y_true_risk)
+
+        # Baseline fixed threshold rule (y_pred < threshold)
+        base_flag = (np.asarray(y_pred) < self.threshold).astype(int)
+        base_tp = int(np.sum((base_flag == 1) & (y_true_risk == 1)))
+        base_fp = int(np.sum((base_flag == 1) & (y_true_risk == 0)))
+        base_fn = int(np.sum((base_flag == 0) & (y_true_risk == 1)))
+        base_tn = int(np.sum((base_flag == 0) & (y_true_risk == 0)))
+
+        decisions = [
+            self.decide_single(y_pred[i], risk_probs[i], (lo90[i], hi90[i]), disagreement_d[i], completeness[i])
+            for i in range(n)
+        ]
+        dec_arr = np.array(decisions)
+        counts = {o: int(np.sum(dec_arr == o)) for o in self.OUTCOMES}
+
+        # Escalated = Priority OR Preventive OR Manual; Automated = non-Manual
+        auto_mask = dec_arr != "Insufficient evidence - manual assessment required"
+        # Actionable alert (Priority + Preventive) + Manual review catches at-risk
+        action_flag = np.isin(dec_arr, ["Priority faculty review", "Preventive academic support"])
+        all_review_flag = dec_arr != "Routine monitoring"
+
+        # Within automated decisions (selective prediction coverage)
+        auto_correct = int(np.sum((action_flag[auto_mask]) == (y_true_risk[auto_mask] == 1))) if np.any(auto_mask) else 0
+        auto_err = 1.0 - (auto_correct / max(1, int(np.sum(auto_mask))))
+
+        # Sensitivity / FPR comparing Total Escalation (Priority+Preventive+Manual) and Automated Priority+Preventive
+        pol_tp = int(np.sum(all_review_flag & (y_true_risk == 1)))
+        pol_fp = int(np.sum(all_review_flag & (y_true_risk == 0)))
+        pol_fn = int(np.sum((~all_review_flag) & (y_true_risk == 1)))
+        pol_tn = int(np.sum((~all_review_flag) & (y_true_risk == 0)))
+
+        prio_mask = dec_arr == "Priority faculty review"
+        prio_tp = int(np.sum(prio_mask & (y_true_risk == 1)))
+
+        return {
+            "n_samples": int(n),
+            "baseline_fixed_threshold": {
+                "recall": round(base_tp / max(1, base_tp + base_fn), 4),
+                "fnr": round(base_fn / max(1, base_tp + base_fn), 4),
+                "fpr": round(base_fp / max(1, base_fp + base_tn), 4),
+                "review_workload_pct": round(float(np.mean(base_flag)) * 100.0, 2),
+                "automation_coverage_pct": 100.0,
+                "selective_error_rate": round(1.0 - ((base_tp + base_tn) / max(1, n)), 4),
+            },
+            "uncertainty_aware_policy": {
+                "outcome_counts": counts,
+                "risk_recall_with_triage": round(pol_tp / max(1, pol_tp + pol_fn), 4),
+                "fnr_with_triage": round(pol_fn / max(1, pol_tp + pol_fn), 4),
+                "fpr_with_triage": round(pol_fp / max(1, pol_fp + pol_tn), 4),
+                "priority_only_precision": round(prio_tp / max(1, int(np.sum(prio_mask))), 4),
+                "total_review_workload_pct": round(float(np.mean(all_review_flag)) * 100.0, 2),
+                "priority_plus_manual_workload_pct": round(float(np.mean(np.isin(dec_arr, ["Priority faculty review", "Insufficient evidence - manual assessment required"]))) * 100.0, 2),
+                "automation_coverage_pct": round(float(np.mean(auto_mask)) * 100.0, 2),
+                "selective_prediction_error_on_automated": round(float(auto_err), 4),
+            },
+        }

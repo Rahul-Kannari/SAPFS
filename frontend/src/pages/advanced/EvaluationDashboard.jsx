@@ -118,7 +118,7 @@ export default function EvaluationDashboard() {
       <div>
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">ML Evaluation Dashboard</h1>
         <p className="text-slate-500 text-sm mt-1">
-          {metadata?.protocol || 'Leakage-free Student-Level Held-Out Evaluation'} · {metadata?.n_features ? `${metadata.n_features} Causal Features` : 'Verified Metrics'}
+          {metadata?.protocol || 'Leakage-free Student-Disjoint Evaluation'} · {metadata?.n_features ? `${metadata.n_features} Non-Anticipatory Features` : 'Verified Metrics'}
         </p>
       </div>
 

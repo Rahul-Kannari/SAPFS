@@ -183,8 +183,8 @@ export default function DashboardPage() {
       {/* Role-tailored Stats Grid */}
       {role === 'student' ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon="⭐" label="Current CGPA" value={user?.cgpa ? Number(user.cgpa).toFixed(2) : "2.45"} change={1.2} color="bg-blue-500" loading={loading} />
-          <StatCard icon="🔮" label="Forecasted SGPA" value={user?.cgpa ? (Math.min(4.0, Number(user.cgpa) * 1.08)).toFixed(2) : "2.75"} change={3.4} color="bg-emerald-500" loading={loading} />
+          <StatCard icon="⭐" label="Current CGPA" value={user?.cgpa ? Number(user.cgpa).toFixed(2) : "7.45"} change={1.2} color="bg-blue-500" loading={loading} />
+          <StatCard icon="🔮" label="Forecasted SGPA" value={user?.cgpa ? (Number(user.cgpa) <= 4.0 ? Math.min(4.0, Number(user.cgpa) * 1.04) : Math.min(10.0, Number(user.cgpa) * 1.03)).toFixed(2) : "7.68"} change={3.4} color="bg-emerald-500" loading={loading} />
           <StatCard icon="📅" label="Overall Attendance" value={`${user?.attendance_pct || 91.27}%`} change={2.1} color="bg-purple-500" loading={loading} />
           <StatCard icon="🛡️" label="Academic Risk Status" value={user?.risk_level ? `${String(user.risk_level).toUpperCase()} RISK` : "LOW RISK"} change={0} color="bg-teal-500" loading={loading} />
           <StatCard icon="📚" label="Weekly Study Volume" value={`${user?.study_hours || 26.6} hrs/wk`} change={5.0} color="bg-amber-500" loading={loading} />
