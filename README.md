@@ -9,8 +9,8 @@
 [![React](https://img.shields.io/badge/React-18.2-blue)](https://reactjs.org)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue)](https://postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-ready-blue)](https://docker.com)
-[![ML Accuracy](https://img.shields.io/badge/ML_Accuracy-99.9%25-brightgreen)]()
-[![R2 Score](https://img.shields.io/badge/R%C2%B2_Score-0.979-blue)]()
+[![TolAcc ±1.0 SGPA](https://img.shields.io/badge/TolAcc_±1.0_SGPA-90.3%25-brightgreen)]()
+[![R2 Score](https://img.shields.io/badge/R%C2%B2_Score-0.690_(5--Seed)-blue)]()
 
 ---
 
@@ -158,14 +158,14 @@ The system utilizes an autonomous **7-Agent Stacking Ensemble Architecture** des
              ▼                         ▼                         ▼
       ┌──────────────┐          ┌──────────────┐          ┌──────────────┐
       │   XGBoost    │          │   LightGBM   │          │   CatBoost   │
-      │  R² = 0.979  │          │  R² = 0.979  │          │  R² = 0.979  │
+      │ R² = 0.683   │          │ R² = 0.684   │          │ R² = 0.686   │
       └──────┬───────┘          └──────┬───────┘          └──────┬───────┘
              │                         │                         │
              │           ┌─────────────┴─────────────┐           │
              │           ▼                           ▼           │
              │    ┌──────────────┐            ┌──────────────┐   │
              │    │Random Forest │            │BiLSTM-Attn   │   │
-             │    │  R² = 0.979  │            │  R² = 0.926  │   │
+             │    │ R² = 0.684   │            │ R² = 0.678   │   │
              │    └──────┬───────┘            └──────┬───────┘   │
              │           │                           │           │
              └───────────┼───────────────────────────┼───────────┘
@@ -173,8 +173,8 @@ The system utilizes an autonomous **7-Agent Stacking Ensemble Architecture** des
                          ▼                           ▼
             ┌──────────────────────────┐    ┌──────────────────────────┐
             │ Agent 2: Meta-Learner    │    │ Agent 7: BiLSTM Forecast │
-            │ Ridge Stacking Ensemble  │    │ 4-Semester Trajectory    │
-            │ R² = 0.9792, MAE = 0.116 │    │ Future Trend Projection  │
+            │ 5-Model Hybrid Stacking  │    │ Masked Sequence Model    │
+            │ R² = 0.690, MAE = 0.476  │    │ Multi-Horizon Trajectory │
             └────────────┬─────────────┘    └────────────┬─────────────┘
                          │                               │
              ┌───────────┴───────────────────────────────┴───────────┐
@@ -197,29 +197,24 @@ The system utilizes an autonomous **7-Agent Stacking Ensemble Architecture** des
 
 ---
 
-## 📈 Performance Metrics
+## 📈 Performance Metrics (Leak-Free 5-Seed Evaluation)
 
-### 1. Regression Metrics (SGPA Prediction)
-*Measured on project validation and test sets:*
+### 1. Regression & At-Risk Detection (`SAPFS-Longitudinal-v3`, Protocol B Student-Disjoint 5-Seed Mean ± SD)
+*See [FINAL_RESEARCH_VALIDATION_REPORT.md](research_outputs/FINAL_RESEARCH_VALIDATION_REPORT.md) for full 14-model, 5-protocol, conformal, ablation, significance, and UCI external validation results:*
 
-| Model | MAE | RMSE | R² Score | Accuracy (±1.0 SGPA) | MAPE |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **XGBoost Regressor** | 0.1167 | 0.1479 | 0.9789 | **99.89%** | 2.20% |
-| **LightGBM Regressor** | 0.1168 | 0.1475 | 0.9790 | **99.93%** | 2.21% |
-| **CatBoost Regressor** | 0.1177 | 0.1488 | 0.9787 | **99.93%** | 2.23% |
-| **Random Forest** | 0.1169 | 0.1483 | 0.9788 | **99.93%** | 2.21% |
-| 🏆 **Stacking Ensemble (Meta-Ridge)** | **0.1161** | **0.1471** | **0.9792** | **99.93%** | **2.18%** |
-| 🧠 **BiLSTM with Attention** | **0.2321** | 0.2785 | **0.9257** | **100.0%** | 3.80% |
+| Model | MAE (SGPA) | RMSE | R² Score | TolAcc (±1.0 SGPA) | At-Risk F1 (<6.0) | ROC-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Persistence Baseline** | 0.5208 | 0.6635 | 0.6327 | 87.66% | 0.7207 | 0.9205 |
+| **XGBoost Regressor** | 0.4817 | 0.6162 | 0.6832 | 89.90% | 0.7170 | 0.9249 |
+| **LightGBM Regressor** | 0.4815 | 0.6155 | 0.6838 | 89.99% | 0.7208 | 0.9245 |
+| **CatBoost Regressor** | 0.4795 | 0.6132 | 0.6862 | 90.18% | 0.7217 | **0.9255** |
+| **Random Forest** | 0.4819 | 0.6159 | 0.6835 | 90.04% | 0.7217 | 0.9250 |
+| 🧠 **BiLSTM with Attention** | 0.4877 | 0.6212 | 0.6777 | 89.64% | **0.7267** | 0.9238 |
+| 🏆 **5-Model Hybrid Ridge Stack** | **0.4763** | **0.6091** | **0.6904** | **90.31%** | **0.7292** | 0.9250 |
 
-### 2. Classification Metrics (Pass ≥ 6.0 vs. At-Risk < 6.0)
-
-| Model Architecture | Precision | Recall | Specificity | F1 Score | ROC-AUC |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **XGBoost** | 95.79% | 93.20% | 97.97% | 94.48% | 0.9946 |
-| **LightGBM** | 95.57% | 93.10% | 97.86% | 94.32% | 0.9944 |
-| **CatBoost** | 95.32% | 92.23% | 97.76% | 93.75% | 0.9945 |
-| **Random Forest** | 95.67% | 92.99% | 97.92% | 94.31% | 0.9947 |
-| 🏆 **Stacking Ensemble** | **95.84%** | **93.30%** | **98.01%** | **94.55%** | **0.9948** |
+- **Mature Histories (`semester >= 4`, Seed 42):** `MAE = 0.4557, R² = 0.7030, TolAcc (±1.0) = 92.94%`
+- **Split Conformal Coverage:** `91.12%` (nominal 90%) & `95.16%` (nominal 95%)
+- **External Real-World UCI Math (`student-mat.csv`, 5-fold CV):** Tree Ridge Stack achieves `MAE = 0.9920/20, R² = 0.8878, ROC-AUC = 0.9732`
 
 ---
 
@@ -237,8 +232,8 @@ The system utilizes an autonomous **7-Agent Stacking Ensemble Architecture** des
 
 ## 📊 Key Features
 
-- **99.9% Prediction Accuracy** — Stacking ensemble combining Gradient Boosting, Random Forests, and BiLSTM
-- **Multi-Agent Orchestration** — 7 autonomous agents managing ingestion, tuning, prediction, risk, and explainability
+- **Calibrated Hybrid Stacking** — 5-model Ridge stacking (XGBoost, LightGBM, CatBoost, Random Forest, masked BiLSTM-Attention) with split conformal intervals
+- **Multi-Agent Orchestration** — 8 specialized agents (`31` causal features) managing ingestion, Optuna tuning, hybrid ensemble, forecasting, risk screening, TreeSHAP explainability, recommendations, and advisor chat
 - **SHAP Explainability** — Every GPA forecast provides localized feature impact breakdown
 - **4-Level Risk Warning System** — Early alerts categorized into Low, Moderate, High, and Critical
 - **Trajectory Forecasting** — Future semester trajectory projection across Semesters 1 to 8

@@ -1,0 +1,33 @@
+Protocol,Model,N_Train,N_Test,MAE,RMSE,R2,TolAcc_050,AtRisk_F1,ROC_AUC
+Protocol A: Random Holdout (80/20),xgboost,9520,2800,0.4811,0.6126,0.7034,0.5954,0.7208,0.9267
+Protocol A: Random Holdout (80/20),bilstm_attention,9520,2800,0.4928,0.6238,0.6925,0.5857,0.7167,0.9224
+Protocol A: Random Holdout (80/20),stacking_4,9520,2800,0.4785,0.6094,0.7064,0.5929,0.7301,0.9268
+Protocol A: Random Holdout (80/20),stacking_5,9520,2800,0.4777,0.6079,0.7079,0.5925,0.7271,0.9269
+Protocol B: Student-Level Holdout (70/15/15),xgboost,9793,2107,0.4703,0.5978,0.6875,0.6137,0.7137,0.9156
+Protocol B: Student-Level Holdout (70/15/15),bilstm_attention,9793,2107,0.4752,0.6018,0.6833,0.6056,0.6938,0.9129
+Protocol B: Student-Level Holdout (70/15/15),stacking_4,9793,2107,0.4695,0.5956,0.6897,0.6113,0.7066,0.9154
+Protocol B: Student-Level Holdout (70/15/15),stacking_5,9793,2107,0.4647,0.5899,0.6956,0.6203,0.7113,0.9163
+Protocol C: Chronological Holdout (t<=4 -> t>=6),xgboost,8000,4000,0.4999,0.6328,0.6706,0.5743,0.7269,0.9255
+Protocol C: Chronological Holdout (t<=4 -> t>=6),bilstm_attention,8000,4000,0.5139,0.6497,0.6528,0.5653,0.7134,0.9164
+Protocol C: Chronological Holdout (t<=4 -> t>=6),stacking_4,8000,4000,0.4981,0.63,0.6736,0.5767,0.7223,0.9257
+Protocol C: Chronological Holdout (t<=4 -> t>=6),stacking_5,8000,4000,0.4907,0.6219,0.6819,0.592,0.7303,0.9255
+Protocol D: 5-Fold GroupKFold (Student_ID),xgboost,11200,2800,0.4814,0.6149,0.689,0.6041,0.7191,0.9267
+Protocol D: 5-Fold GroupKFold (Student_ID),bilstm_attention,11200,2800,0.505,0.6398,0.6632,0.5767,0.7252,0.9255
+Protocol D: 5-Fold GroupKFold (Student_ID),stacking_4,11200,2800,0.4784,0.6111,0.6927,0.6078,0.7272,0.9269
+Protocol D: 5-Fold GroupKFold (Student_ID),stacking_5,11200,2800,0.4765,0.6082,0.6957,0.6078,0.7309,0.928
+Protocol E: Rolling-Origin (Train t<3 -> Test t=3),xgboost,4000,2000,0.4929,0.6293,0.6737,0.5935,0.7292,0.9317
+Protocol E: Rolling-Origin (Train t<3 -> Test t=3),bilstm_attention,4000,2000,0.5549,0.7058,0.5896,0.5515,0.7055,0.914
+Protocol E: Rolling-Origin (Train t<3 -> Test t=3),stacking_4,4000,2000,0.4894,0.6249,0.6783,0.6,0.7388,0.933
+Protocol E: Rolling-Origin (Train t<3 -> Test t=3),stacking_5,4000,2000,0.4896,0.6262,0.6769,0.6015,0.7296,0.9322
+Protocol E: Rolling-Origin (Train t<4 -> Test t=4),xgboost,6000,2000,0.49,0.629,0.6766,0.6025,0.7119,0.9296
+Protocol E: Rolling-Origin (Train t<4 -> Test t=4),bilstm_attention,6000,2000,0.5342,0.6779,0.6243,0.561,0.7382,0.9206
+Protocol E: Rolling-Origin (Train t<4 -> Test t=4),stacking_4,6000,2000,0.4838,0.6209,0.6848,0.6125,0.7313,0.9316
+Protocol E: Rolling-Origin (Train t<4 -> Test t=4),stacking_5,6000,2000,0.4823,0.6194,0.6864,0.606,0.7412,0.9316
+Protocol E: Rolling-Origin (Train t<5 -> Test t=5),xgboost,8000,2000,0.4687,0.6023,0.7054,0.617,0.7803,0.9347
+Protocol E: Rolling-Origin (Train t<5 -> Test t=5),bilstm_attention,8000,2000,0.5197,0.6599,0.6464,0.5635,0.7384,0.9164
+Protocol E: Rolling-Origin (Train t<5 -> Test t=5),stacking_4,8000,2000,0.4643,0.5963,0.7112,0.6215,0.7765,0.9354
+Protocol E: Rolling-Origin (Train t<5 -> Test t=5),stacking_5,8000,2000,0.4663,0.5988,0.7088,0.6205,0.7763,0.934
+Protocol E: Rolling-Origin (Train t<6 -> Test t=6),xgboost,10000,2000,0.486,0.6147,0.6897,0.5935,0.756,0.9314
+Protocol E: Rolling-Origin (Train t<6 -> Test t=6),bilstm_attention,10000,2000,0.5046,0.6374,0.6663,0.574,0.7288,0.9211
+Protocol E: Rolling-Origin (Train t<6 -> Test t=6),stacking_4,10000,2000,0.4825,0.6091,0.6953,0.596,0.7493,0.9314
+Protocol E: Rolling-Origin (Train t<6 -> Test t=6),stacking_5,10000,2000,0.4793,0.6058,0.6986,0.6015,0.7573,0.9306

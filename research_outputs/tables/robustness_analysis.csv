@@ -1,0 +1,23 @@
+Category,Scenario,MAE,RMSE,R2,TolAcc_050,AtRisk_F1,ROC_AUC
+Baseline,"Clean Test Set (0% Missing, 0 Noise)",0.4648,0.5901,0.6954,0.6141,0.7091,0.9162
+Missingness (MCAR),5% Missing Features,0.4656,0.5932,0.6922,0.6084,0.7106,0.9154
+Missingness (MCAR),10% Missing Features,0.4706,0.5989,0.6863,0.6094,0.7067,0.9137
+Missingness (MCAR),20% Missing Features,0.4832,0.6151,0.6691,0.6061,0.7043,0.9097
+Measurement Noise,Gaussian Noise (0.10x feature std),0.4678,0.5935,0.6919,0.6127,0.7135,0.9154
+Measurement Noise,Gaussian Noise (0.25x feature std),0.4813,0.6101,0.6745,0.5923,0.7124,0.911
+Measurement Noise,Gaussian Noise (0.50x feature std),0.52,0.6575,0.6219,0.5624,0.685,0.8977
+Sequence Length (BiLSTM-Attn),History Window L=1,0.4798,0.6055,0.6794,0.5956,0.7053,0.9116
+Sequence Length (BiLSTM-Attn),History Window L=2,0.4858,0.6124,0.672,0.5866,0.7026,0.9106
+Sequence Length (BiLSTM-Attn),History Window L=3,0.4925,0.6203,0.6635,0.5918,0.6913,0.9087
+Sequence Length (BiLSTM-Attn),History Window L=4,0.4946,0.6232,0.6603,0.5795,0.6969,0.9122
+Training Size,25% Training Students (n=2443),0.4719,0.5976,0.6877,0.6042,0.7071,0.9156
+Training Size,50% Training Students (n=4893),0.4681,0.5942,0.6912,0.6137,0.7133,0.9157
+Training Size,75% Training Students (n=7343),0.4658,0.5909,0.6947,0.6151,0.7108,0.9166
+Training Size,100% Training Students (n=9793),0.4647,0.5899,0.6956,0.6203,0.7113,0.9163
+Trajectory Shift,Attendance Shock (-15% shift),0.5116,0.6503,0.7122,0.5643,0.8208,0.9293
+Trajectory Shift,Assignment Completion Shock (-20% shift),0.4877,0.6235,0.6965,0.5975,0.7463,0.9192
+Alternative DGP,"High Uncertainty DGP (sigma=0.65, shock=0.25)",0.6471,0.8069,0.5617,0.4752,0.6655,0.8785
+Risk Threshold,At-Risk Threshold SGPA < 5.5,0.4648,0.5901,0.6954,0.6141,0.6398,0.9378
+Risk Threshold,At-Risk Threshold SGPA < 6.0,0.4648,0.5901,0.6954,0.6141,0.7091,0.9162
+Risk Threshold,At-Risk Threshold SGPA < 6.5,0.4648,0.5901,0.6954,0.6141,0.7765,0.9075
+Risk Threshold,At-Risk Threshold SGPA < 7.0,0.4648,0.5901,0.6954,0.6141,0.8386,0.9039

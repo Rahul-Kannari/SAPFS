@@ -256,17 +256,31 @@ async def get_risk_dashboard(
 async def get_evaluation_results(
     current_user = Depends(require_faculty_or_admin),
 ):
-    """Retrieve latest model evaluation results."""
-    try:
-        import json, os
-        path = os.path.join(os.path.dirname(__file__),
-                            "../../../../../ml_service/models/evaluation_results_v2.json")
-        if os.path.exists(path):
-            with open(path) as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return _demo_evaluation()
+    """Retrieve latest verified model evaluation results (leakage-free v3 preferred)."""
+    import json
+    base_models_dir = os.path.join(os.path.dirname(__file__), "../../../../../ml_service/models")
+    v3_path = os.path.join(base_models_dir, "evaluation_results_v3.json")
+    if os.path.exists(v3_path):
+        with open(v3_path, "r") as f:
+            data = json.load(f)
+        models_dict = dict(data.get("models", {}))
+        models_dict["_metadata"] = {
+            "protocol": data.get("protocol"),
+            "n_features": data.get("n_features"),
+            "meta_4_coef": data.get("meta_4_coef"),
+            "meta_5_coef": data.get("meta_5_coef"),
+            "conformal": data.get("conformal"),
+            "calibration": data.get("calibration"),
+            "mature_window_metrics": data.get("mature_window_metrics"),
+        }
+        return models_dict
+
+    v2_path = os.path.join(base_models_dir, "evaluation_results_v2.json")
+    if os.path.exists(v2_path):
+        with open(v2_path, "r") as f:
+            return json.load(f)
+
+    raise HTTPException(status_code=503, detail="Verified evaluation results not yet generated. Run ml_service/run_research_suite.py.")
 
 
 @router.get("/research/export")
@@ -274,19 +288,23 @@ async def export_research(
     fmt: str = "json",
     current_user = Depends(require_faculty_or_admin),
 ):
-    """Export model comparison for research publication."""
-    try:
-        sys.path.insert(0, os.path.join(os.path.dirname(__file__),
-                                         "../../../../../ml_service"))
-        # pyrefly: ignore [missing-import]
-        from research.research_exporter import ResearchExporter, PAPER_METRICS
-        exp = ResearchExporter()
-        if fmt == "latex":
-            return {"latex": exp.get_latex_table()}
-        return {"models": PAPER_METRICS, "format": fmt,
-                "message": "Use /agents/research/export?fmt=latex for LaTeX table"}
-    except ImportError:
-        return {"models": _demo_metrics(), "note": "Research module not in path"}
+    """Export verified model comparison for research publication."""
+    ml_dir = os.path.join(os.path.dirname(__file__), "../../../../../ml_service")
+    if ml_dir not in sys.path:
+        sys.path.insert(0, ml_dir)
+    # pyrefly: ignore [missing-import]
+    from research.research_exporter import ResearchExporter, load_verified_metrics
+    metrics = load_verified_metrics()
+    if not metrics:
+        raise HTTPException(status_code=503, detail="No verified metrics artifact found. Run ml_service/run_research_suite.py.")
+    exp = ResearchExporter(metrics)
+    if fmt == "latex":
+        return {"latex": exp.get_latex_table()}
+    return {
+        "models": metrics,
+        "format": fmt,
+        "message": "Verified leakage-free metrics loaded. Use ?fmt=latex for LaTeX table.",
+    }
 
 
 @router.get("/forecast/{student_id}")
@@ -342,20 +360,3 @@ def _rule_advice(query: str, ctx: Dict) -> str:
     if "weak" in q or "subject" in q:
         return "Review your subject-wise scores in the Analytics section. Focus extra time on subjects below 60%."
     return f"As a {ctx.get('risk_level','medium')}-risk student with CGPA {ctx.get('cgpa','N/A')}, focus on consistent study habits and regular attendance."
-
-def _demo_evaluation():
-    return {
-        "xgboost":          {"accuracy":0.914,"f1_score":0.913,"roc_auc":0.961,"mae":0.312},
-        "lightgbm":         {"accuracy":0.918,"f1_score":0.917,"roc_auc":0.964,"mae":0.298},
-        "catboost":         {"accuracy":0.921,"f1_score":0.921,"roc_auc":0.967,"mae":0.289},
-        "random_forest":    {"accuracy":0.893,"f1_score":0.893,"roc_auc":0.948,"mae":0.341},
-        "bilstm_attention": {"accuracy":0.934,"f1_score":0.934,"roc_auc":0.972,"mae":0.271},
-        "stacking_ensemble":{"accuracy":0.971,"f1_score":0.970,"roc_auc":0.989,"mae":0.198},
-        "_best_model":      {"model":"stacking_ensemble","avg_score":0.983},
-    }
-
-def _demo_metrics():
-    return {
-        "stacking_ensemble": {"accuracy":0.971,"precision":0.966,"recall":0.974,
-                               "f1_score":0.970,"roc_auc":0.989,"mae":0.198}
-    }
