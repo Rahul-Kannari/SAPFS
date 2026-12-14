@@ -39,7 +39,7 @@ async def test_protected_route_without_token():
     """Test that protected routes reject unauthenticated requests"""
     async with AsyncClient(app=app, base_url="http://test") as client:
         response = await client.get("/api/v1/students")
-        assert response.status_code == 403
+        assert response.status_code == 401
 
 def test_password_hashing():
     """Test password hash utilities"""

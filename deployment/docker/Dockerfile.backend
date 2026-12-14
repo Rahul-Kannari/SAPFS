@@ -7,14 +7,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app/backend
 
-# System runtime & build dependencies (libgomp1 required for LightGBM/XGBoost; libpq-dev for psycopg2)
+# System runtime & build dependencies + targeted OS security patch (CVE-2026-124851 libzstd1)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc g++ libpq-dev libgomp1 curl \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies first for layer caching
+# Install Python dependencies and upgrade preinstalled setuptools (remediating vendored CVEs)
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+RUN pip install --no-cache-dir --upgrade -r /app/backend/requirements.txt
 
 # Backend application code and Alembic migrations
 COPY backend/app /app/backend/app

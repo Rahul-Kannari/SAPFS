@@ -71,7 +71,6 @@ def test_academic_record_and_submission_bounds():
 
 def test_all_frontend_api_routes_registered():
     """BUG-013: All 5 previously 404 endpoints must exist in FastAPI route table."""
-    registered = {(getattr(r, "path", None), tuple(sorted(getattr(r, "methods", set())))) for r in app.routes}
     expected_paths = {
         "/api/v1/faculty/{faculty_id}",
         "/api/v1/courses/{course_id}",
@@ -81,7 +80,10 @@ def test_all_frontend_api_routes_registered():
         "/api/v1/predictions/batch-predict",
         "/api/v1/notifications/read-all",
     }
-    paths = {p for p, _ in registered if p}
+    paths = set(app.openapi().get("paths", {}).keys())
+    for r in app.routes:
+        if getattr(r, "path", None):
+            paths.add(r.path)
     for ep in expected_paths:
         assert ep in paths, f"Missing route: {ep}"
 

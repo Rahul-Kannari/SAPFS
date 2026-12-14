@@ -118,3 +118,60 @@ async def test_global_exception_handler_sanitized_in_prod():
         assert b'"error"' not in res.body
     finally:
         settings.DEBUG = orig
+
+
+def test_jwt_validation_rejects_expired_tampered_and_invalid_algorithms():
+    """Verify valid, expired, invalid-signature, and invalid-algorithm JWT handling (CVE-2024-33663)."""
+    from datetime import timedelta
+    from jose import jwt as jose_jwt
+    from app.core.config import settings
+    from app.core.security import decode_token
+
+    sub = str(uuid.uuid4())
+    valid_tok = create_access_token({"sub": sub, "role": "admin"})
+    decoded = decode_token(valid_tok)
+    assert decoded["sub"] == sub and decoded["type"] == "access"
+
+    expired_tok = create_access_token({"sub": sub, "role": "admin"}, expires_delta=timedelta(seconds=-10))
+    with pytest.raises(HTTPException) as exc_exp:
+        decode_token(expired_tok)
+    assert exc_exp.value.status_code == 401
+
+    wrong_sig_tok = jose_jwt.encode({"sub": sub, "role": "admin", "type": "access"}, "wrong-secret", algorithm="HS256")
+    with pytest.raises(HTTPException) as exc_sig:
+        decode_token(wrong_sig_tok)
+    assert exc_sig.value.status_code == 401
+
+    wrong_alg_tok = jose_jwt.encode({"sub": sub, "role": "admin", "type": "access"}, settings.JWT_SECRET_KEY, algorithm="HS512")
+    with pytest.raises(HTTPException) as exc_alg:
+        decode_token(wrong_alg_tok)
+    assert exc_alg.value.status_code == 401
+
+    import base64, json
+    hdr = base64.urlsafe_b64encode(json.dumps({"alg": "none", "typ": "JWT"}).encode()).rstrip(b"=").decode()
+    pld = base64.urlsafe_b64encode(json.dumps({"sub": sub, "role": "admin", "type": "access"}).encode()).rstrip(b"=").decode()
+    with pytest.raises(HTTPException) as exc_none:
+        decode_token(f"{hdr}.{pld}.")
+    assert exc_none.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_multipart_form_data_upload_and_parsing_with_patched_starlette():
+    """Verify python-multipart==0.0.34 + FastAPI==0.168.0 + Starlette==1.10.0 handle UploadFile & Form cleanly."""
+    from fastapi import FastAPI, File, Form, UploadFile
+
+    probe_app = FastAPI()
+
+    @probe_app.post("/probe-upload")
+    async def _probe_upload(note: str = Form(...), file: UploadFile = File(...)):
+        data = await file.read()
+        return {"note": note, "filename": file.filename, "size": len(data)}
+
+    async with AsyncClient(app=probe_app, base_url="http://test") as client:
+        resp = await client.post(
+            "/probe-upload",
+            data={"note": "ci-check"},
+            files={"file": ("students.csv", b"Student_ID,Prior_GPA\nS1,3.5\n", "text/csv")},
+        )
+    assert resp.status_code == 200
+    assert resp.json() == {"note": "ci-check", "filename": "students.csv", "size": 28}
