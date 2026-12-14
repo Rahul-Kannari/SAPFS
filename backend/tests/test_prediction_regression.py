@@ -10,6 +10,7 @@ Regression tests reproducing verified Section 24 prediction implementation defec
   8. v2 /agents/predict-v2 using cgpa instead of last SGPA, hardcoding backlog_count=0,
      failing to persist Prediction / update Student.risk_level, and falsy zero handling
 """
+import math
 import os
 import sys
 import uuid
@@ -78,15 +79,65 @@ def test_ten_point_low_cgpa_not_misclassified_as_four_point(trained_orch):
 
 
 def test_explicit_four_point_scale_normalized_when_requested(trained_orch):
-    """When gpa_scale='4.0' is explicitly passed, 3.85/4.0 converts cleanly to 10-pt equivalent."""
-    res = trained_orch.run_prediction_pipeline(
-        student_id="reg-4pt",
-        raw_features={"cgpa": 3.85, "attendance_pct": 95.0, "assignment_rate": 0.95, "backlog_count": 0},
-        timeseries=[{"semester": 1, "sgpa": 3.85, "cgpa": 3.85, "attendance_pct": 95.0}],
-        student_meta={"name": "US Scale", "cgpa": 3.85, "current_semester": 2, "gpa_scale": "4.0"},
+    """When gpa_scale='4.0' is explicitly passed, 4-pt GPA normalizes once by x2.5 and matches 10-pt predictions."""
+    raw_4pt = {"cgpa": 3.85, "prev_cgpa": 3.85, "prev_sgpa": 3.85, "attendance_pct": 95.0, "assignment_rate": 0.95, "backlog_count": 0}
+    ts_4pt = [
+        {"semester": 1, "sgpa": 3.60, "cgpa": 3.60, "attendance_pct": 92.0},
+        {"semester": 2, "sgpa": 3.85, "cgpa": 3.73, "attendance_pct": 95.0},
+    ]
+    meta_4pt = {"name": "US Scale", "cgpa": 3.85, "current_semester": 2, "gpa_scale": "4.0"}
+
+    raw_10pt = {"cgpa": 9.625, "prev_cgpa": 9.625, "prev_sgpa": 9.625, "attendance_pct": 95.0, "assignment_rate": 0.95, "backlog_count": 0}
+    ts_10pt = [
+        {"semester": 1, "sgpa": 9.0, "cgpa": 9.0, "attendance_pct": 92.0},
+        {"semester": 2, "sgpa": 9.625, "cgpa": 9.325, "attendance_pct": 95.0},
+    ]
+    meta_10pt = {"name": "Ten Scale", "cgpa": 9.625, "current_semester": 2, "gpa_scale": "10.0"}
+
+    # 1. Exact single-pass 4.0 -> 10.0 mathematical conversion (3.85 * 2.5 = 9.625; no double normalization)
+    norm_4pt, scale_4 = trained_orch._validate_and_normalize(raw_4pt, ts_4pt, meta_4pt)
+    norm_10pt, scale_10 = trained_orch._validate_and_normalize(raw_10pt, ts_10pt, meta_10pt)
+    assert scale_4 == 4.0
+    assert scale_10 == 10.0
+    assert norm_4pt["cgpa"] == pytest.approx(9.625, abs=1e-4)
+    assert norm_4pt["prev_cgpa"] == pytest.approx(9.625, abs=1e-4)
+    assert norm_4pt["prev_sgpa"] == pytest.approx(9.625, abs=1e-4)
+    assert norm_4pt == norm_10pt
+    assert ts_4pt[0]["sgpa"] == 3.60 and ts_4pt[1]["sgpa"] == 3.85
+
+    # 2. Equivalent 4-pt and 10-pt inputs yield equivalent V3 predictions & semester history
+    res_4pt = trained_orch.run_prediction_pipeline("reg-4pt", raw_4pt, ts_4pt, meta_4pt)
+    res_10pt = trained_orch.run_prediction_pipeline("reg-10pt-eq", raw_10pt, ts_10pt, meta_10pt)
+
+    assert res_4pt["prediction"]["input_scale"] == "4.0 -> 10.0 normalized"
+    assert res_10pt["prediction"]["input_scale"] == "10.0"
+    for res in (res_4pt, res_10pt):
+        assert res["prediction"]["is_rule_based_estimate"] is False
+        assert res["prediction"]["prediction_source"] == "trained_ensemble_v3"
+        assert res["prediction"]["model_version"] == "v3.0-Stacking"
+        assert res["pipeline_summary"]["model_version"] == "v3.0"
+        pred_val = res["prediction"]["predicted_gpa"]
+        assert math.isfinite(pred_val) and 0.0 <= pred_val <= 10.0
+
+    assert res_4pt["prediction"]["predicted_gpa"] == pytest.approx(res_10pt["prediction"]["predicted_gpa"], abs=0.01)
+    assert res_4pt["prediction"]["base_predictions"] == res_10pt["prediction"]["base_predictions"]
+    assert [h["sgpa"] for h in res_4pt["forecast"]["historical"]] == [pytest.approx(9.0, abs=1e-4), pytest.approx(9.625, abs=1e-4)]
+
+    # 3. Negative controls: unscaled 3.85 on 10-pt scale predicts lower; out-of-range >4.0 fails validation
+    res_unscaled = trained_orch.run_prediction_pipeline(
+        "reg-unscaled-neg",
+        {"cgpa": 3.85, "prev_cgpa": 3.85, "prev_sgpa": 3.85, "attendance_pct": 95.0, "assignment_rate": 0.95, "backlog_count": 0},
+        ts_4pt,
+        {"name": "Unscaled Neg", "cgpa": 3.85, "current_semester": 2, "gpa_scale": "10.0"},
     )
-    assert res["prediction"]["input_scale"] == "4.0 -> 10.0 normalized"
-    assert res["prediction"]["predicted_gpa"] >= 8.0
+    assert res_unscaled["prediction"]["input_scale"] == "10.0"
+    assert res_unscaled["forecast"]["historical"][1]["sgpa"] == pytest.approx(3.85, abs=1e-4)
+    assert res_4pt["prediction"]["predicted_gpa"] > res_unscaled["prediction"]["predicted_gpa"] + 1.0
+
+    with pytest.raises(ValueError):
+        trained_orch._validate_and_normalize({"cgpa": 4.2}, [], {"gpa_scale": "4.0"})
+    with pytest.raises(ValueError):
+        trained_orch._validate_and_normalize({"cgpa": 9.625}, [], {"gpa_scale": "4.0"})
 
 
 def test_orchestrator_rejects_negative_and_out_of_range_inputs(trained_orch):
@@ -278,16 +329,41 @@ async def test_base_paper_4pt_student_and_cumulative_lms_compatibility(trained_o
     assert info_4pt["input_gpa_scale"] == "4.0"
     assert info_4pt["lms_normalized_to_weekly"] is True
     assert raw_4pt["lms_login_frequency"] == 13.5
+
+    norm_4pt, scale_4 = trained_orch._validate_and_normalize(raw_4pt, ts_4pt, meta_4pt)
+    raw_equiv10 = dict(raw_4pt, cgpa=9.95, prev_cgpa=9.95, prev_sgpa=9.95)
+    meta_equiv10 = dict(meta_4pt, cgpa=9.95, gpa_scale="10.0")
+    norm_equiv10, scale_10 = trained_orch._validate_and_normalize(raw_equiv10, ts_4pt, meta_equiv10)
+    assert scale_4 == 4.0 and scale_10 == 10.0
+    assert norm_4pt["cgpa"] == pytest.approx(9.95, abs=1e-4)
+    assert norm_4pt["prev_cgpa"] == pytest.approx(9.95, abs=1e-4)
+    assert norm_4pt["prev_sgpa"] == pytest.approx(9.95, abs=1e-4)
+    assert norm_4pt == norm_equiv10
+
     out_4pt = trained_orch.run_prediction_pipeline(str(base_paper_stu.id), raw_4pt, ts_4pt, meta_4pt)
-    assert out_4pt["prediction"]["predicted_gpa"] >= 8.0
+    out_equiv10 = trained_orch.run_prediction_pipeline("base-equiv-10pt", raw_equiv10, ts_4pt, meta_equiv10)
+    assert out_4pt["prediction"]["input_scale"] == "4.0 -> 10.0 normalized"
+    assert out_4pt["prediction"]["is_rule_based_estimate"] is False
+    assert out_4pt["prediction"]["prediction_source"] == "trained_ensemble_v3"
+    assert out_4pt["prediction"]["model_version"] == "v3.0-Stacking"
+    assert math.isfinite(out_4pt["prediction"]["predicted_gpa"])
+    assert 0.0 <= out_4pt["prediction"]["predicted_gpa"] <= 10.0
+    assert out_4pt["prediction"]["predicted_gpa"] == pytest.approx(out_equiv10["prediction"]["predicted_gpa"], abs=0.01)
+    assert out_4pt["prediction"]["base_predictions"] == out_equiv10["prediction"]["base_predictions"]
     assert out_4pt["risk"]["risk_level"] == "safe"
 
     raw_10pt, ts_10pt, meta_10pt, info_10pt = await prepare_student_orchestrator_inputs(inst_low_stu, _StubDB())
     assert info_10pt["input_gpa_scale"] == "10.0"
     assert info_10pt["lms_normalized_to_weekly"] is False
     assert raw_10pt["lms_login_frequency"] == 5.0
+    norm_low10, _ = trained_orch._validate_and_normalize(raw_10pt, ts_10pt, meta_10pt)
+    assert norm_low10["cgpa"] == pytest.approx(3.80, abs=1e-4)
+
     out_10pt = trained_orch.run_prediction_pipeline(str(inst_low_stu.id), raw_10pt, ts_10pt, meta_10pt)
+    assert out_10pt["prediction"]["input_scale"] == "10.0"
+    assert out_10pt["prediction"]["is_rule_based_estimate"] is False
     assert out_10pt["prediction"]["predicted_gpa"] < 6.0
+    assert out_4pt["prediction"]["predicted_gpa"] > out_10pt["prediction"]["predicted_gpa"] + 1.5
 
 
 @pytest.mark.asyncio
