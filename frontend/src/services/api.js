@@ -79,9 +79,14 @@ export const coursesAPI = {
   create: (data) => api.post('/courses', data),
 };
 
+export const departmentsAPI = {
+  list: () => api.get('/departments'),
+};
+
 // Academic Records
 export const academicAPI = {
   getByStudent: (studentId) => api.get(`/academic-records`, { params: { student_id: studentId } }),
+  getTranscript: (studentId) => api.get(`/academic-records/student/${studentId}/transcript`),
   create: (data) => api.post('/academic-records', data),
   update: (id, data) => api.put(`/academic-records/${id}`, data),
 };
@@ -91,6 +96,7 @@ export const attendanceAPI = {
   markBulk: (data) => api.post('/attendance/bulk', data),
   getByStudent: (studentId) => api.get(`/attendance`, { params: { student_id: studentId } }),
   getByCourse: (courseId, date) => api.get(`/attendance`, { params: { course_id: courseId, date } }),
+  list: (params) => api.get('/attendance', { params }),
 };
 
 // Assignments
@@ -98,6 +104,7 @@ export const assignmentsAPI = {
   list: (params) => api.get('/assignments', { params }),
   create: (data) => api.post('/assignments', data),
   submit: (data) => api.post('/assignments/submit', data),
+  listSubmissions: (params) => api.get('/assignments/submissions', { params }),
   grade: (submissionId, data) => api.put(`/assignments/submissions/${submissionId}/grade`, data),
 };
 
@@ -105,7 +112,6 @@ export const assignmentsAPI = {
 export const predictionsAPI = {
   predict: (data) => api.post('/predictions/predict', data),
   simulate: (data) => api.post('/predictions/simulate', data),
-  retrain: () => api.post('/predictions/retrain'),
   getByStudent: (studentId) => api.get(`/predictions/student/${studentId}`),
   getRiskReport: () => api.get('/predictions/risk-report'),
   batchPredict: (params) => api.get('/predictions/batch-predict', { params }),
@@ -117,27 +123,25 @@ export const dashboardAPI = {
   getPerformanceTrends: () => api.get('/dashboard/performance-trends'),
   getRiskHeatmap: () => api.get('/dashboard/risk-heatmap'),
   getAttendanceAnalytics: () => api.get('/dashboard/attendance-analytics'),
+  getAnalyticsSummary: () => api.get('/dashboard/analytics-summary'),
 };
 
 // Notifications
 export const notificationsAPI = {
   list: () => api.get('/notifications'),
   markRead: (id) => api.put(`/notifications/${id}/read`),
+  markAllRead: () => api.put('/notifications/read-all'),
 };
 
-// AI Agents v2 (also accessible via /api/v1 prefix for convenience)
-const AGENTS_BASE = 'http://localhost:8000/api/v2';
-const agentsAxios = axios.create({
-  baseURL: AGENTS_BASE,
-  headers: { 'Content-Type': 'application/json' },
-  timeout: 60000,
-});
-agentsAxios.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+// Reports
+export const reportsAPI = {
+  summary: () => api.get('/reports/summary'),
+  downloadStudentReportCard: (id) => api.get(`/reports/student/${id}/report-card`, { responseType: 'blob' }),
+  downloadDepartmentReport: (deptId) => api.get(`/reports/department/${deptId}/analytics`, { responseType: 'blob' }),
+  exportCohortCsv: () => api.get('/reports/cohort-export', { responseType: 'blob' }),
+};
 
+// AI Agents v2 (mounted identically under API_BASE /api/v1/agents)
 export const agentsAPI = {
   health:       ()           => api.get('/agents/health'),
   predictV2:    (data)       => api.post('/agents/predict-v2', data),

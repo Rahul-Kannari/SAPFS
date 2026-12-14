@@ -4,9 +4,13 @@ import sys
 import psycopg2
 import os
 
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+
+DB_URL = os.getenv('DATABASE_SYNC_URL')
 DB_NAME = os.getenv('DB_NAME', 'sapfs_db')
 DB_USER = os.getenv('DB_USER', 'postgres')
-DB_PASS = os.getenv('DB_PASS', 'Rahul@8296')
+DB_PASS = os.getenv('DB_PASS')
 DB_HOST = os.getenv('DB_HOST', 'localhost')
 DB_PORT = os.getenv('DB_PORT', '5432')
 BASE_URL = 'http://localhost:8000'
@@ -26,7 +30,7 @@ def record(category, test_name, status, detail):
 def verify_database():
     print("Checking Database Integrity...")
     try:
-        conn = psycopg2.connect(dbname=DB_NAME, user=DB_USER, password=DB_PASS, host=DB_HOST, port=DB_PORT)
+        conn = psycopg2.connect(DB_URL.replace('+psycopg2', '')) if DB_URL else psycopg2.connect(dbname=DB_NAME, user=DB_USER, password=DB_PASS, host=DB_HOST, port=DB_PORT)
         cur = conn.cursor()
         
         # Check connection

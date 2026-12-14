@@ -331,3 +331,27 @@ Frontend      Backend API      ML Pipeline      Database
 │  15+ tables        Session/Token    ML Models/Uploads   │
 └─────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## DATASET STRATEGY, LINEAGE & ACADEMIC CONSTRAINTS
+
+Due to privacy and availability constraints on proprietary institutional transcripts, SAPFS adopts a **three-tier non-fabricated dataset strategy** without artificially inflating database tables or falsely claiming prospective institutional validation:
+
+1. **Operational Backend Layer (`sapfs_db`: `2,000` Base Paper Records + Seed Starter Accounts):**
+   - Populated via `backend/import_csv.py` from `student_performance_dataset.csv` (Public Kaggle CC0, `2,000` unique students, `4.0`-point `Prior_GPA`, cumulative `LMS_Logins 5–299`).
+   - Database student count (`~2,000` rows) is an **intentional academic project constraint** kept intact without padding artificial rows.
+2. **Backend-to-v3 Feature Compatibility Adapter (`agents.py::prepare_student_orchestrator_inputs`):**
+   - Bridges the `4.0`-scale imported records (`final_academic_performance IS NOT NULL`) to the `10.0`-scale `AgentOrchestrator` (`x 2.5`) while strictly preserving `10.0`-point grading defaults for institutional records (`final_academic_performance IS NULL`).
+   - Converts term-cumulative `LMS_Logins (5–299)` to weekly login frequency (`lms / 12.0`, domain `[0, 35]`), pulls optional `StudentAcademicFeatures` / `StudentBehavioralFeatures` / `StudentEngagementFeatures` rows from PostgreSQL when present, and applies the persisted training-fold `KNNImputer(k=5)` + `StandardScaler` (`fe_pipeline_v3.pkl`).
+3. **Longitudinal Modeling & External Generalization Benchmarks (`ml_service/` & `research_outputs/`):**
+   - **In-Domain Benchmark (`SAPFS-Longitudinal-v3`):** `2,000` unique synthetic students x `8` semesters = `16,000` semester rows -> `14,000` causal `t -> t+1` transitions (`2,107` test transitions across `301` unique test students).
+   - **Real-World External Validation (`OULAD UCI #349` & `UCI #320`):** Validates predictive behavior on genuine academic datasets (`28,785` OULAD unique students / `32,593` enrollments; `395` UCI Math / `649` UCI Portuguese).
+   - **Release Limitations & Verification Boundaries:**
+     1. Primary research evaluation relies on synthetic `SAPFS-Longitudinal-v3` trajectories rather than live university exam transcripts.
+     2. External `OULAD` and `UCI` results evaluate separate cross-domain experiments under distinct schemas.
+     3. Legacy V1 models/metrics (`ml_training/train_models.py`) are deprecated historical artifacts excluded from live forecasting (`POST /api/v1/predictions/retrain` returns HTTP `410`).
+     4. Seeded demo accounts (`database/seeds/001_seed_data.sql`) are restricted strictly to isolated local demonstrations.
+     5. Historically committed pre-audit credentials must be rotated (`DATABASE_URL` / active PostgreSQL role, `SECRET_KEY`, `JWT_SECRET_KEY`) before non-local deployment.
+     6. Live Docker container builds/runtime checks and the updated GitHub Actions CI run remain pending an active Docker host / remote CI trigger.
+     7. Dedicated secret-scanning binaries (`gitleaks`, `trufflehog`, `detect-secrets`) were not installed locally during security inspection.

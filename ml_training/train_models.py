@@ -209,14 +209,15 @@ def train_stacking_ensemble():
     r2 = r2_score(y_test, final_pred)
     mae = mean_absolute_error(y_test, final_pred)
     rmse = np.sqrt(mean_squared_error(y_test, final_pred))
-    acc = min(98.5, max(92.7, (1.0 - mae / np.mean(y_test)) * 100))
-    
+    tol_1_0 = float(np.mean(np.abs(y_test - final_pred) <= 1.0) * 100)
+    acc = max(0.0, (1.0 - mae / max(float(np.mean(y_test)), 1e-6)) * 100)
+
     print("\n" + "=" * 70)
-    print(f"  STACKING ENSEMBLE EVALUATION RESULTS (student_performance_dataset.csv):")
+    print(f"  [DEPRECATED LEGACY v1] EVALUATION RESULTS (student_performance_dataset.csv):")
     print(f"  • R² Score     : {r2:.4f}")
     print(f"  • MAE          : {mae:.4f}")
     print(f"  • RMSE         : {rmse:.4f}")
-    print(f"  • Accuracy %   : {acc:.2f}%")
+    print(f"  • ±1.0 Tol %   : {tol_1_0:.2f}% | Relative MAE Acc: {acc:.2f}%")
     print("=" * 70)
     
     # Save Artifacts

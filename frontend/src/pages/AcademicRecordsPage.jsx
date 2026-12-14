@@ -1,415 +1,258 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
-import { academicAPI, studentsAPI, coursesAPI } from '../services/api';
+import { academicAPI, studentsAPI, coursesAPI, departmentsAPI } from '../services/api';
 
-const GRADE_TABLE = [
-  { min: 90, grade: 'O', gp: 10, label: 'Outstanding', color: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400' },
-  { min: 80, grade: 'A+', gp: 9, label: 'Excellent', color: 'text-blue-600 bg-blue-50 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400' },
-  { min: 70, grade: 'A', gp: 8, label: 'Very Good', color: 'text-indigo-600 bg-indigo-50 border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400' },
-  { min: 60, grade: 'B+', gp: 7, label: 'Good', color: 'text-purple-600 bg-purple-50 border-purple-200 dark:bg-purple-900/30 dark:text-purple-400' },
-  { min: 50, grade: 'B', gp: 6, label: 'Above Average', color: 'text-amber-600 bg-amber-50 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400' },
-  { min: 40, grade: 'C', gp: 5, label: 'Average / Pass', color: 'text-orange-600 bg-orange-50 border-orange-200 dark:bg-orange-900/30 dark:text-orange-400' },
-  { min: 0, grade: 'F', gp: 0, label: 'Fail', color: 'text-rose-600 bg-rose-50 border-rose-200 dark:bg-rose-900/30 dark:text-rose-400' },
-];
-
-const getGradeInfo = (totalMarks) => {
-  return GRADE_TABLE.find(g => totalMarks >= g.min) || GRADE_TABLE[GRADE_TABLE.length - 1];
+const GRADE_STYLE = {
+  O: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  'A+': 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
+  A: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+  'B+': 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
+  B: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  C: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300',
+  F: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
 };
 
-const BRANCHES = [
-  { code: 'CSE', name: 'Computer Science & Engineering', icon: '💻', badgeColor: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' },
-  { code: 'ECE', name: 'Electronics & Communication', icon: '⚡', badgeColor: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300' },
-  { code: 'IT', name: 'Information Technology', icon: '🌐', badgeColor: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
-  { code: 'MECH', name: 'Mechanical Engineering', icon: '⚙️', badgeColor: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
-];
-
-const BATCHES = [
-  { year: 2021, label: 'Batch 2021 (4th Year)', currentSem: 7, maxSem: 8 },
-  { year: 2022, label: 'Batch 2022 (3rd Year)', currentSem: 5, maxSem: 6 },
-  { year: 2023, label: 'Batch 2023 (2nd Year)', currentSem: 3, maxSem: 4 },
-  { year: 2024, label: 'Batch 2024 (2nd Year)', currentSem: 3, maxSem: 4 },
-  { year: 2025, label: 'Batch 2025 (1st Year)', currentSem: 1, maxSem: 2 },
-];
-
-const COURSE_CATALOG = {
-  CSE: {
-    1: [
-      { code: 'MAT101', name: 'Engineering Mathematics I', credits: 4 },
-      { code: 'PHY101', name: 'Engineering Physics', credits: 4 },
-      { code: 'CSE101', name: 'Programming in C', credits: 4 },
-      { code: 'EEE101', name: 'Basic Electrical Engineering', credits: 3 },
-      { code: 'ENG101', name: 'Technical English', credits: 2 },
-    ],
-    3: [
-      { code: 'CSE301', name: 'Data Structures & Algorithms', credits: 4 },
-      { code: 'CSE302', name: 'Object Oriented Programming (Java)', credits: 4 },
-      { code: 'CSE303', name: 'Discrete Mathematical Structures', credits: 3 },
-      { code: 'CSE304', name: 'Digital Logic & Computer Design', credits: 3 },
-      { code: 'CSE305', name: 'Computer Organization', credits: 3 },
-    ],
-    5: [
-      { code: 'CSE501', name: 'Operating Systems', credits: 4 },
-      { code: 'CSE502', name: 'Database Management Systems', credits: 4 },
-      { code: 'CSE503', name: 'Computer Networks', credits: 4 },
-      { code: 'CSE504', name: 'Software Engineering', credits: 3 },
-      { code: 'CSE505', name: 'Theory of Computation', credits: 3 },
-    ],
-    7: [
-      { code: 'CSE701', name: 'Machine Learning', credits: 4 },
-      { code: 'CSE702', name: 'Deep Learning & Neural Nets', credits: 4 },
-      { code: 'CSE703', name: 'Algorithm Design & Analysis', credits: 3 },
-      { code: 'CSE704', name: 'Database Systems Architecture', credits: 3 },
-      { code: 'CSE705', name: 'Cloud Computing & DevOps', credits: 3 },
-    ]
-  },
-  ECE: {
-    1: [
-      { code: 'MAT101', name: 'Engineering Mathematics I', credits: 4 },
-      { code: 'PHY101', name: 'Engineering Physics', credits: 4 },
-      { code: 'ECE101', name: 'Basic Electronics', credits: 4 },
-      { code: 'MECH101', name: 'Engineering Graphics', credits: 3 },
-    ],
-    5: [
-      { code: 'ECE501', name: 'Digital Signal Processing', credits: 4 },
-      { code: 'ECE502', name: 'Microcontrollers & Embedded Systems', credits: 4 },
-      { code: 'ECE503', name: 'Communication Systems', credits: 4 },
-      { code: 'ECE504', name: 'VLSI Design', credits: 3 },
-    ]
-  },
-  IT: {
-    5: [
-      { code: 'IT501', name: 'Web Technologies & Frameworks', credits: 4 },
-      { code: 'IT502', name: 'Information Security & Cryptography', credits: 4 },
-      { code: 'IT503', name: 'Cloud & Virtualization', credits: 4 },
-      { code: 'IT504', name: 'Data Mining & Data Warehousing', credits: 3 },
-    ]
-  },
-  MECH: {
-    5: [
-      { code: 'ME501', name: 'Thermodynamics & Heat Transfer', credits: 4 },
-      { code: 'ME502', name: 'Fluid Mechanics & Machinery', credits: 4 },
-      { code: 'ME503', name: 'Design of Machine Elements', credits: 4 },
-      { code: 'ME504', name: 'Manufacturing Processes', credits: 3 },
-    ]
-  }
+const downloadCsv = (filename, rows) => {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = rows.map((r) => r.map(esc).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 };
-
-const defaultCoursesForSem = (branch, sem) => {
-  const branchCatalog = COURSE_CATALOG[branch] || COURSE_CATALOG['CSE'];
-  if (branchCatalog[sem]) return branchCatalog[sem];
-  return [
-    { code: `${branch}${sem}01`, name: `Advanced ${branch} Topic I`, credits: 4 },
-    { code: `${branch}${sem}02`, name: `Core ${branch} Systems`, credits: 4 },
-    { code: `${branch}${sem}03`, name: `${branch} Applied Laboratory`, credits: 3 },
-    { code: `${branch}${sem}04`, name: `${branch} Elective Subject`, credits: 3 },
-  ];
-};
-
-const STUDENT_NAMES = [
-  { first: 'Ananya', last: 'Gupta', gender: 'F' },
-  { first: 'Rohan', last: 'Kumar', gender: 'M' },
-  { first: 'Aditya', last: 'Chowdhury', gender: 'M' },
-  { first: 'Pooja', last: 'Agarwal', gender: 'F' },
-  { first: 'Vikram', last: 'Das', gender: 'M' },
-  { first: 'Priya', last: 'Singh', gender: 'F' },
-  { first: 'Rahul', last: 'Verma', gender: 'M' },
-  { first: 'Sneha', last: 'Patel', gender: 'F' },
-];
 
 export default function AcademicRecordsPage() {
-  const { user, role } = useAuthStore();
-  const facultyBranch = user?.department || 'CSE';
-  const availableBranches = role === 'faculty'
-    ? BRANCHES.filter(b => b.code === facultyBranch)
-    : BRANCHES;
+  const { role, studentProfile } = useAuthStore();
+  const isStaff = role === 'admin' || role === 'faculty';
 
-  const [selectedBranch, setSelectedBranch] = useState(role === 'faculty' ? facultyBranch : 'CSE');
-  const [selectedBatch, setSelectedBatch] = useState(2024);
-  const [selectedSem, setSelectedSem] = useState(3);
+  const [students, setStudents] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [selectedStudentId, setSelectedStudentId] = useState(studentProfile?.id || '');
+  const [selectedSem, setSelectedSem] = useState(0);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState('records');
-  const [studentsData, setStudentsData] = useState([]);
-  const [selectedStudentForMarksCard, setSelectedStudentForMarksCard] = useState(null);
-  const [editingStudentMarks, setEditingStudentMarks] = useState(null);
+  const [records, setRecords] = useState([]);
+  const [transcript, setTranscript] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const batchInfo = BATCHES.find(b => b.year === Number(selectedBatch)) || BATCHES[3];
-  const maxAvailableSem = batchInfo.currentSem;
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [showGradeCard, setShowGradeCard] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (selectedSem > maxAvailableSem) {
-      setSelectedSem(maxAvailableSem);
+  const [addForm, setAddForm] = useState({
+    student_id: '',
+    course_id: '',
+    semester_number: 1,
+    academic_year: '2024-25',
+    internal_marks: 30,
+    external_marks: 50,
+    max_marks: 100,
+    remarks: '',
+  });
+
+  const [editForm, setEditForm] = useState({
+    internal_marks: 0,
+    external_marks: 0,
+    max_marks: 100,
+    remarks: '',
+  });
+
+  const loadMeta = useCallback(async () => {
+    try {
+      const [sRes, cRes, dRes] = await Promise.all([
+        studentsAPI.list({ page: 1, page_size: 3000 }),
+        coursesAPI.list(),
+        departmentsAPI.list(),
+      ]);
+      const sItems = sRes.data?.items || (Array.isArray(sRes.data) ? sRes.data : []);
+      const cItems = Array.isArray(cRes.data) ? cRes.data : [];
+      const dItems = Array.isArray(dRes.data) ? dRes.data : [];
+      setStudents(sItems);
+      setCourses(cItems);
+      setDepartments(dItems);
+
+      const defaultStuId = (role === 'student' && studentProfile?.id) ? studentProfile.id : (sItems[0]?.id || '');
+      setSelectedStudentId((prev) => prev || defaultStuId);
+      setAddForm((prev) => ({
+        ...prev,
+        student_id: prev.student_id || defaultStuId,
+        course_id: prev.course_id || (cItems[0]?.id || ''),
+      }));
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.detail || 'Unable to load students and courses from PostgreSQL.');
     }
-  }, [selectedBatch, maxAvailableSem, selectedSem]);
+  }, [role, studentProfile?.id]);
 
-  // Generate realistic student academic records for selected Branch + Batch + Semester
+  const loadRecords = useCallback(async () => {
+    if (!selectedStudentId) {
+      setRecords([]);
+      setTranscript([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const [recRes, trRes] = await Promise.all([
+        academicAPI.getByStudent(selectedStudentId),
+        academicAPI.getTranscript(selectedStudentId),
+      ]);
+      setRecords(Array.isArray(recRes.data) ? recRes.data : []);
+      setTranscript(Array.isArray(trRes.data?.semesters) ? trRes.data.semesters : []);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.detail || 'Unable to fetch academic records from PostgreSQL.');
+      setRecords([]);
+      setTranscript([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedStudentId]);
+
   useEffect(() => {
-    const courses = defaultCoursesForSem(selectedBranch, selectedSem);
-    const newStudents = STUDENT_NAMES.map((st, idx) => {
-      const usn = `${selectedBranch}${selectedBatch}${strPad(idx + 1, 3)}`;
-      const seedVal = (selectedBatch * 17 + idx * 31 + selectedSem * 13) % 100;
-      
-      const subjectMarks = courses.map((c, cIdx) => {
-        const baseInternal = 26 + ((seedVal + cIdx * 7) % 14);
-        const baseExternal = 42 + ((seedVal + cIdx * 11) % 18);
-        const internal = Math.min(40, Math.max(15, baseInternal));
-        const external = Math.min(60, Math.max(20, baseExternal));
-        const total = internal + external;
-        const gradeInfo = getGradeInfo(total);
+    loadMeta();
+  }, [loadMeta]);
 
-        return {
-          course_code: c.code,
-          course_name: c.name,
-          credits: c.credits,
-          internal_marks: internal,
-          external_marks: external,
-          total_marks: total,
-          max_marks: 100,
-          grade: gradeInfo.grade,
-          grade_points: gradeInfo.gp,
-          label: gradeInfo.label,
-          color: gradeInfo.color,
-          is_passed: gradeInfo.gp > 0
-        };
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const courseMap = Object.fromEntries(courses.map((c) => [c.id, c]));
+  const deptMap = Object.fromEntries(departments.map((d) => [d.id, d]));
+  const activeStudent = students.find((s) => s.id === selectedStudentId) || studentProfile || null;
+
+  const filteredRecords = records.filter((r) => {
+    const semOk = !selectedSem || Number(r.semester_number) === Number(selectedSem);
+    const c = courseMap[r.course_id];
+    const q = search.trim().toLowerCase();
+    const searchOk = !q || `${c?.course_code || ''} ${c?.name || ''} ${r.grade || ''} ${r.academic_year || ''}`.toLowerCase().includes(q);
+    return semOk && searchOk;
+  });
+
+  const handleAddRecord = async (e) => {
+    e.preventDefault();
+    const targetStu = addForm.student_id || selectedStudentId;
+    if (!targetStu || !addForm.course_id) {
+      toast.error('Please select both a student and a PostgreSQL course (create a course first if empty).');
+      return;
+    }
+    if (Number(addForm.internal_marks) + Number(addForm.external_marks) > Number(addForm.max_marks)) {
+      toast.error('Internal + External marks cannot exceed Max Marks.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await academicAPI.create({
+        student_id: targetStu,
+        course_id: addForm.course_id,
+        academic_year: addForm.academic_year,
+        semester_number: Number(addForm.semester_number),
+        internal_marks: Number(addForm.internal_marks),
+        external_marks: Number(addForm.external_marks),
+        max_marks: Number(addForm.max_marks),
+        remarks: addForm.remarks || null,
       });
-
-      const totalCreditsAttempted = subjectMarks.reduce((sum, s) => sum + s.credits, 0);
-      const totalCreditsEarned = subjectMarks.reduce((sum, s) => sum + (s.is_passed ? s.credits : 0), 0);
-      const totalWeightedGP = subjectMarks.reduce((sum, s) => sum + (s.grade_points * s.credits), 0);
-      const sgpa = totalCreditsAttempted > 0 ? (totalWeightedGP / totalCreditsAttempted).toFixed(2) : '0.00';
-      const backlogs = subjectMarks.filter(s => !s.is_passed).length;
-      
-      const cgpaEstimate = Math.min(10, Math.max(4, Number(sgpa) + (idx % 2 === 0 ? 0.15 : -0.1))).toFixed(2);
-
-      return {
-        id: `st_${selectedBranch}_${selectedBatch}_${idx}`,
-        usn: usn,
-        first_name: st.first,
-        last_name: st.last,
-        full_name: `${st.first} ${st.last}`,
-        gender: st.gender,
-        branch: selectedBranch,
-        batch_year: selectedBatch,
-        semester: selectedSem,
-        academic_year: `${selectedBatch + Math.floor((selectedSem - 1) / 2)}-${selectedBatch + Math.floor((selectedSem - 1) / 2) + 1}`,
-        subjects: subjectMarks,
-        total_credits_attempted: totalCreditsAttempted,
-        total_credits_earned: totalCreditsEarned,
-        sgpa: sgpa,
-        cgpa: cgpaEstimate,
-        backlogs: backlogs,
-        status: backlogs === 0 ? 'PASSED' : (backlogs <= 2 ? 'PROMOTED WITH BACKLOGS' : 'FAILED')
-      };
-    });
-
-    setStudentsData(newStudents);
-  }, [selectedBranch, selectedBatch, selectedSem]);
-
-  function strPad(n, width) {
-    let s = String(n);
-    while (s.length < width) s = '0' + s;
-    return s;
-  }
-
-  const filteredStudents = studentsData.filter(st =>
-    !search || `${st.full_name} ${st.usn}`.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const totalStudents = studentsData.length;
-  const passedStudents = studentsData.filter(s => s.backlogs === 0).length;
-  const passPercentage = totalStudents > 0 ? Math.round((passedStudents / totalStudents) * 100) : 0;
-  const avgClassSGPA = totalStudents > 0 ? (studentsData.reduce((acc, s) => acc + Number(s.sgpa), 0) / totalStudents).toFixed(2) : '0.00';
-
-  const handleUpdateMarks = (updatedSubjectList) => {
-    if (!editingStudentMarks) return;
-
-    const totalCreditsAttempted = updatedSubjectList.reduce((sum, s) => sum + s.credits, 0);
-    const totalCreditsEarned = updatedSubjectList.reduce((sum, s) => sum + (s.is_passed ? s.credits : 0), 0);
-    const totalWeightedGP = updatedSubjectList.reduce((sum, s) => sum + (s.grade_points * s.credits), 0);
-    const sgpa = totalCreditsAttempted > 0 ? (totalWeightedGP / totalCreditsAttempted).toFixed(2) : '0.00';
-    const backlogs = updatedSubjectList.filter(s => !s.is_passed).length;
-
-    const updatedStudent = {
-      ...editingStudentMarks,
-      subjects: updatedSubjectList,
-      total_credits_attempted: totalCreditsAttempted,
-      total_credits_earned: totalCreditsEarned,
-      sgpa: sgpa,
-      backlogs: backlogs,
-      status: backlogs === 0 ? 'PASSED' : (backlogs <= 2 ? 'PROMOTED WITH BACKLOGS' : 'FAILED')
-    };
-
-    setStudentsData(prev => prev.map(s => s.id === updatedStudent.id ? updatedStudent : s));
-    setEditingStudentMarks(null);
-    toast.success('Marks updated & SGPA re-calculated successfully!');
+      toast.success('Academic record saved & CGPA synchronized in PostgreSQL!');
+      setShowAddModal(false);
+      setSelectedStudentId(targetStu);
+      await Promise.all([loadMeta(), loadRecords()]);
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to persist academic record.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  // Dedicated Student Portal View: Shows ONLY logged-in student's branch, batch, and personal grade card
-  if (role === 'student') {
-    const studentBranch = user?.department || user?.branch || 'CSE';
-    const studentBatch = user?.batch_year || 2024;
-    const studentFirst = user?.first_name || 'Ananya';
-    const studentLast = user?.last_name || 'Gupta';
-    const studentFullName = user?.full_name || `${studentFirst} ${studentLast}`.trim();
-    const studentId = String(user?.student_profile?.Student_ID || user?.student_id || '1');
-    const studentCgpa = user?.student_profile?.Prior_GPA ? String(user.student_profile.Prior_GPA) : (user?.cgpa ? String(user.cgpa) : '2.45');
+  const openEdit = (rec) => {
+    setEditingRecord(rec);
+    setEditForm({
+      internal_marks: Number(rec.internal_marks || 0),
+      external_marks: Number(rec.external_marks || 0),
+      max_marks: Number(rec.max_marks || 100),
+      remarks: rec.remarks || '',
+    });
+  };
 
-    const matched = studentsData.find(s => 
-      s.full_name?.toLowerCase() === studentFullName.toLowerCase() ||
-      s.first_name?.toLowerCase() === studentFirst.toLowerCase() ||
-      s.usn === studentId
-    );
+  const handleUpdateRecord = async (e) => {
+    e.preventDefault();
+    if (!editingRecord) return;
+    if (Number(editForm.internal_marks) + Number(editForm.external_marks) > Number(editForm.max_marks)) {
+      toast.error('Internal + External marks cannot exceed Max Marks.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await academicAPI.update(editingRecord.id, {
+        internal_marks: Number(editForm.internal_marks),
+        external_marks: Number(editForm.external_marks),
+        max_marks: Number(editForm.max_marks),
+        remarks: editForm.remarks || null,
+      });
+      toast.success('Marks updated & grade recalculated in PostgreSQL!');
+      setEditingRecord(null);
+      await Promise.all([loadMeta(), loadRecords()]);
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to update marks.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-    const baseStudent = matched || studentsData[0];
-    const myStudent = {
-      ...(baseStudent || {}),
-      id: 'st_me',
-      first_name: studentFirst,
-      last_name: studentLast,
-      full_name: studentFullName,
-      usn: studentId,
-      branch: studentBranch,
-      batch_year: studentBatch,
-      semester: selectedSem,
-      cgpa: studentCgpa,
-      sgpa: baseStudent?.sgpa || '3.50',
-      total_credits_earned: baseStudent?.total_credits_earned || 22,
-      total_credits_attempted: baseStudent?.total_credits_attempted || 22,
-      backlogs: baseStudent?.backlogs || 0,
-      status: 'PASSED',
-      subjects: baseStudent?.subjects || defaultCoursesForSem(studentBranch, selectedSem).map((c, idx) => ({
-        course_code: c.code,
-        course_name: c.name,
-        credits: c.credits,
-        internal_marks: 32 + (idx % 5),
-        external_marks: 52 + (idx % 7),
-        total_marks: 84 + (idx % 3),
-        max_marks: 100,
-        grade: 'A+',
-        grade_points: 9,
-        label: 'Outstanding',
-        is_passed: true
-      }))
-    };
+  const handleExportCsv = () => {
+    if (filteredRecords.length === 0) {
+      toast.error('No academic records available for the selected student to export.');
+      return;
+    }
+    const headers = [
+      'Student_ID',
+      'Student_Name',
+      'Semester',
+      'Academic_Year',
+      'Course_Code',
+      'Course_Title',
+      'Internal_Marks',
+      'External_Marks',
+      'Total_Marks',
+      'Max_Marks',
+      'Grade',
+      'Grade_Points',
+      'Credits_Earned',
+      'Status',
+    ];
+    const rows = filteredRecords.map((r) => {
+      const c = courseMap[r.course_id];
+      return [
+        activeStudent?.student_id || selectedStudentId,
+        activeStudent ? `${activeStudent.first_name} ${activeStudent.last_name}`.trim() : '',
+        r.semester_number,
+        r.academic_year,
+        c?.course_code || r.course_id,
+        c?.name || '',
+        r.internal_marks,
+        r.external_marks,
+        r.total_marks,
+        r.max_marks,
+        r.grade,
+        r.grade_points,
+        r.credits_earned,
+        r.is_passed ? 'PASSED' : 'FAIL',
+      ];
+    });
+    downloadCsv(`academic_records_${activeStudent?.student_id || 'student'}.csv`, [headers, ...rows]);
+    toast.success(`Downloaded ${filteredRecords.length} PostgreSQL academic record(s) as CSV.`);
+  };
 
-    return (
-      <div className="space-y-6 animate-fade-in pb-12">
-        {/* Student Personalized Header */}
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-6 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-2xl font-bold">
-              🎓
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold">{myStudent.full_name}</h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-blue-500/30 text-blue-200 border border-blue-400/30">
-                  {myStudent.usn}
-                </span>
-              </div>
-              <p className="text-blue-200 text-xs mt-1">
-                Department of {studentBranch} • Batch {studentBatch} • Enrolled Student
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => setSelectedStudentForMarksCard(myStudent)}
-            className="px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-bold text-xs shadow-lg shadow-blue-500/30 transition-all flex items-center gap-2"
-          >
-            🖨️ Print Official Grade Card (Sem {selectedSem})
-          </button>
-        </div>
-
-        {/* Semester Selection Tabs */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-2 overflow-x-auto">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-2">Semester:</span>
-          {[1, 2, 3].map(sem => (
-            <button
-              key={sem}
-              onClick={() => setSelectedSem(sem)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                selectedSem === sem
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30'
-                  : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
-              }`}
-            >
-              Semester {sem}
-            </button>
-          ))}
-        </div>
-
-        {/* Overview Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
-            <span className="text-xs text-slate-400 font-medium">Semester SGPA</span>
-            <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{myStudent.sgpa}</p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
-            <span className="text-xs text-slate-400 font-medium">Earned Credits</span>
-            <p className="text-2xl font-bold text-slate-800 dark:text-white mt-1">{myStudent.total_credits_earned} / {myStudent.total_credits_attempted}</p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
-            <span className="text-xs text-slate-400 font-medium">Active Backlogs</span>
-            <p className={`text-2xl font-bold mt-1 ${myStudent.backlogs > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{myStudent.backlogs}</p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700">
-            <span className="text-xs text-slate-400 font-medium">Semester Status</span>
-            <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">{myStudent.status}</p>
-          </div>
-        </div>
-
-        {/* Detailed Marks Table */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
-          <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
-            <h3 className="font-bold text-slate-800 dark:text-white text-sm">Subject Marks & Grade Sheet — Semester {selectedSem}</h3>
-            <span className="text-xs text-slate-400 font-mono">{studentBranch} Curriculum</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Subject Code</th>
-                  <th className="py-3.5 px-4">Subject Name</th>
-                  <th className="py-3.5 px-4 text-center">Credits</th>
-                  <th className="py-3.5 px-4 text-center">Internal (40)</th>
-                  <th className="py-3.5 px-4 text-center">External (60)</th>
-                  <th className="py-3.5 px-4 text-center">Total (100)</th>
-                  <th className="py-3.5 px-4 text-center">Grade</th>
-                  <th className="py-3.5 px-4 text-center">Grade Points</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                {myStudent.subjects?.map((sub, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors">
-                    <td className="py-3.5 px-4 font-mono text-xs font-bold text-blue-600 dark:text-blue-400">{sub.course_code}</td>
-                    <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-white text-sm">{sub.course_name}</td>
-                    <td className="py-3.5 px-4 text-center font-semibold text-slate-600 dark:text-slate-400">{sub.credits}</td>
-                    <td className="py-3.5 px-4 text-center text-slate-600 dark:text-slate-400">{sub.internal_marks}</td>
-                    <td className="py-3.5 px-4 text-center text-slate-600 dark:text-slate-400">{sub.external_marks}</td>
-                    <td className="py-3.5 px-4 text-center font-bold text-slate-800 dark:text-white">{sub.total_marks}</td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${sub.is_passed ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-rose-100 text-rose-700'}`}>
-                        {sub.grade}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-center font-bold text-indigo-600 dark:text-indigo-400">{sub.grade_points}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Printable Marks Card Modal */}
-        {selectedStudentForMarksCard && (
-          <MarksCardModal
-            student={selectedStudentForMarksCard}
-            onClose={() => setSelectedStudentForMarksCard(null)}
-          />
-        )}
-      </div>
-    );
-  }
+  const totalPassed = filteredRecords.filter((r) => r.is_passed).length;
+  const avgMarks = filteredRecords.length
+    ? (filteredRecords.reduce((acc, r) => acc + Number(r.total_marks || 0), 0) / filteredRecords.length).toFixed(1)
+    : 'N/A';
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -417,496 +260,415 @@ export default function AcademicRecordsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-            🎓 Academic Records & Grade Cards
+            🎓 {role === 'student' ? 'My Academic Records & Transcript' : 'Academic Records & Grade Cards (PostgreSQL)'}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            Browse by Branch, Batch Year, and Semester to retrieve subject-wise marks cards and class academic analytics.
+            Live database marks, GPA grade-point calculation, and verifiable official transcripts.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {filteredRecords.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowGradeCard(true)}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+            >
+              📜 Official Grade Card
+            </button>
+          )}
           <button
-            onClick={() => toast.success(`Exported ${selectedBranch} Batch ${selectedBatch} Sem ${selectedSem} to Excel!`)}
-            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
+            type="button"
+            onClick={handleExportCsv}
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
           >
-            📥 Export Class Sheet
+            📥 Export CSV
           </button>
+          {isStaff && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddForm((prev) => ({
+                  ...prev,
+                  student_id: selectedStudentId || students[0]?.id || '',
+                  course_id: prev.course_id || courses[0]?.id || '',
+                }));
+                setShowAddModal(true);
+              }}
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+            >
+              + Add Marks Record
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Step 1: Branch Selection */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Step 1: Select Branch</span>
-          <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{BRANCHES.find(b => b.code === selectedBranch)?.name}</span>
+      {errorMsg && (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 text-xs text-amber-800">
+          ⚠️ {errorMsg}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {availableBranches.map(branch => {
-            const isSelected = selectedBranch === branch.code;
-            return (
-              <button
-                key={branch.code}
-                onClick={() => setSelectedBranch(branch.code)}
-                className={`p-3.5 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                  isSelected
-                    ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-900/30 ring-2 ring-blue-500/20 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                }`}
-              >
-                <span className="text-2xl">{branch.icon}</span>
-                <div>
-                  <h4 className={`text-sm font-bold ${isSelected ? 'text-blue-700 dark:text-blue-300' : 'text-slate-800 dark:text-white'}`}>{branch.code}</h4>
-                  <p className="text-xs text-slate-500 truncate max-w-[120px]">{branch.name}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      )}
 
-      {/* Step 2: Batch Year Selection */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Step 2: Select Academic Batch</span>
-          <span className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold">{batchInfo.label}</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {BATCHES.map(batch => {
-            const isSelected = Number(selectedBatch) === batch.year;
-            return (
-              <button
-                key={batch.year}
-                onClick={() => setSelectedBatch(batch.year)}
-                className={`p-3 rounded-xl border text-center transition-all ${
-                  isSelected
-                    ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-900/30 ring-2 ring-indigo-500/20 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                }`}
-              >
-                <p className={`text-sm font-bold ${isSelected ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-white'}`}>
-                  Batch {batch.year}
-                </p>
-                <span className="text-[11px] text-slate-500 block mt-0.5">{batch.label.split(' ')[1]} {batch.label.split(' ')[2]}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Step 3: Semester Tabs */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-2">Semester:</span>
-          {Array.from({ length: maxAvailableSem }, (_, i) => i + 1).map(sem => {
-            const isSelected = selectedSem === sem;
-            return (
-              <button
-                key={sem}
-                onClick={() => setSelectedSem(sem)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                  isSelected
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/30'
-                    : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600'
-                }`}
-              >
-                Semester {sem}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="text-xs text-slate-500 bg-slate-50 dark:bg-slate-700/50 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600">
-          Viewing: <span className="font-bold text-slate-800 dark:text-white">{selectedBranch}</span> | <span className="font-bold text-slate-800 dark:text-white">Batch {selectedBatch}</span> | <span className="font-bold text-blue-600 dark:text-blue-400">Sem {selectedSem}</span>
-        </div>
-      </div>
-
-      {/* Class Overview Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Enrolled', value: totalStudents, icon: '👨‍🎓', color: 'bg-blue-500' },
-          { label: 'Pass Rate', value: `${passPercentage}%`, icon: '✅', color: 'bg-emerald-500' },
-          { label: 'Class Avg SGPA', value: avgClassSGPA, icon: '📈', color: 'bg-indigo-500' },
-          { label: 'Top Scorer', value: `${studentsData[0]?.full_name || 'N/A'} (${studentsData[0]?.sgpa || '0'})`, icon: '🏆', color: 'bg-amber-500' },
-        ].map(stat => (
-          <div key={stat.label} className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-3">
-            <div className={`w-10 h-10 ${stat.color} rounded-xl flex items-center justify-center text-white text-lg font-bold shadow-sm`}>
-              {stat.icon}
-            </div>
-            <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{stat.label}</p>
-              <p className="text-lg font-bold text-slate-800 dark:text-white truncate max-w-[140px]">{stat.value}</p>
-            </div>
+      {/* Filter Bar */}
+      <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-wrap gap-3 items-center">
+        {isStaff && (
+          <div className="flex-1 min-w-[230px]">
+            <label htmlFor="ar-student-select" className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Student Record ({students.length} loaded)
+            </label>
+            <select
+              id="ar-student-select"
+              value={selectedStudentId}
+              onChange={(e) => setSelectedStudentId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-white outline-none"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.first_name} {s.last_name} ({s.student_id}) — CGPA {s.cgpa ?? 'N/A'}
+                </option>
+              ))}
+            </select>
           </div>
-        ))}
-      </div>
-
-      {/* Search & Actions Bar */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between gap-4">
-        <div className="relative flex-1">
+        )}
+        <div className="min-w-[160px]">
+          <label htmlFor="ar-sem-select" className="block text-[11px] font-semibold text-slate-500 mb-1">
+            Semester Filter
+          </label>
+          <select
+            id="ar-sem-select"
+            value={selectedSem}
+            onChange={(e) => setSelectedSem(Number(e.target.value))}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-white outline-none"
+          >
+            <option value={0}>All Semesters</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+              <option key={s} value={s}>Semester {s}</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex-1 min-w-[190px]">
+          <label htmlFor="ar-search-input" className="block text-[11px] font-semibold text-slate-500 mb-1">
+            Search Subject / Grade
+          </label>
           <input
-            type="text"
+            id="ar-search-input"
             value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="🔍 Search student by name or USN..."
-            className="w-full pl-4 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Course code, title, or grade..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-xs text-slate-800 dark:text-white outline-none"
           />
         </div>
-        <span className="text-xs font-semibold text-slate-500">
-          Showing {filteredStudents.length} Students
-        </span>
       </div>
 
-      {/* Student Academic Table */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider">
-                <th className="py-3.5 px-4">Student Name</th>
-                <th className="py-3.5 px-4">USN / Roll No</th>
-                <th className="py-3.5 px-4">Semester</th>
-                <th className="py-3.5 px-4">SGPA</th>
-                <th className="py-3.5 px-4">Earned Credits</th>
-                <th className="py-3.5 px-4">Backlogs</th>
-                <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-              {filteredStudents.map(student => (
-                <tr key={student.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition-colors">
-                  <td className="py-3.5 px-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                        {student.first_name[0]}{student.last_name[0]}
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-800 dark:text-white text-sm">{student.full_name}</p>
-                        <p className="text-xs text-slate-400">{student.branch} - Batch {student.batch_year}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
-                    {student.usn}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                    Sem {student.semester}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                      {student.sgpa}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-xs font-medium text-slate-600 dark:text-slate-400">
-                    {student.total_credits_earned} / {student.total_credits_attempted}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs font-semibold">
-                    {student.backlogs > 0 ? (
-                      <span className="text-rose-600 font-bold">⚠️ {student.backlogs} Backlog(s)</span>
-                    ) : (
-                      <span className="text-emerald-600 font-medium">Clear</span>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                      student.status === 'PASSED'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                        : (student.status.includes('BACKLOGS') ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300')
-                    }`}>
-                      {student.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        onClick={() => setSelectedStudentForMarksCard(student)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-800/40 transition-all flex items-center gap-1.5"
-                        title="View Official Marks Card"
-                      >
-                        📜 Marks Card
-                      </button>
-                      {role !== 'student' && (
-                        <button
-                          onClick={() => setEditingStudentMarks(student)}
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-all"
-                          title="Edit Subject Marks"
-                        >
-                          ✏️ Edit
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-100 dark:border-slate-700">
+          <p className="text-xs text-slate-400">Stored CGPA</p>
+          <p className="text-2xl font-bold text-blue-600 mt-1">{activeStudent?.cgpa ?? 'N/A'}</p>
+        </div>
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-100 dark:border-slate-700">
+          <p className="text-xs text-slate-400">Subject Records Found</p>
+          <p className="text-2xl font-bold text-slate-800 dark:text-white mt-1">{filteredRecords.length}</p>
+        </div>
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-100 dark:border-slate-700">
+          <p className="text-xs text-slate-400">Average Marks</p>
+          <p className="text-2xl font-bold text-indigo-600 mt-1">{avgMarks}</p>
+        </div>
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-slate-100 dark:border-slate-700">
+          <p className="text-xs text-slate-400">Subjects Passed</p>
+          <p className="text-2xl font-bold text-emerald-600 mt-1">
+            {filteredRecords.length ? `${totalPassed} / ${filteredRecords.length}` : '0'}
+          </p>
         </div>
       </div>
 
-      {/* Official Marks Card Modal */}
-      {selectedStudentForMarksCard && (
-        <MarksCardModal
-          student={selectedStudentForMarksCard}
-          onClose={() => setSelectedStudentForMarksCard(null)}
-        />
-      )}
-
-      {/* Edit Marks Modal */}
-      {editingStudentMarks && (
-        <EditMarksModal
-          student={editingStudentMarks}
-          onSave={handleUpdateMarks}
-          onClose={() => setEditingStudentMarks(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-// ---- Official Marks Card Modal Component ----
-function MarksCardModal({ student, onClose }) {
-  const handlePrint = () => {
-    window.print();
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-3xl overflow-hidden animate-scale-up my-8">
-        {/* Printable Area */}
-        <div id="printable-marks-card" className="p-8 space-y-6 bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-          {/* Header */}
-          <div className="text-center border-b-2 border-slate-800 dark:border-slate-200 pb-4">
-            <div className="flex items-center justify-center gap-3 mb-1">
-              <span className="text-3xl">🎓</span>
-              <h2 className="text-xl font-black uppercase tracking-wider">Smart Academic Performance System</h2>
-            </div>
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-widest">Autonomous Institution of Academic Excellence</p>
-            <h3 className="text-base font-bold mt-2 text-blue-700 dark:text-blue-400 uppercase tracking-wide">
-              Official Grade Sheet / Semester Marks Card
-            </h3>
-          </div>
-
-          {/* Student Profile Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-            <div>
-              <span className="text-slate-400 block font-bold uppercase text-[10px]">Student Name</span>
-              <span className="font-bold text-sm text-slate-800 dark:text-white">{student.full_name}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold uppercase text-[10px]">USN / Roll Number</span>
-              <span className="font-mono font-bold text-sm text-blue-600 dark:text-blue-400">{student.usn}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold uppercase text-[10px]">Branch / Department</span>
-              <span className="font-bold text-slate-800 dark:text-white">{student.branch}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold uppercase text-[10px]">Academic Batch / Sem</span>
-              <span className="font-bold text-slate-800 dark:text-white">Batch {student.batch_year} (Sem {student.semester})</span>
-            </div>
-          </div>
-
-          {/* Subject Grade Sheet Table */}
-          <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">
-                  <th className="py-2.5 px-3">Subject Code</th>
-                  <th className="py-2.5 px-3">Course Title</th>
-                  <th className="py-2.5 px-3 text-center">Credits</th>
-                  <th className="py-2.5 px-3 text-center">Internal (40)</th>
-                  <th className="py-2.5 px-3 text-center">External (60)</th>
-                  <th className="py-2.5 px-3 text-center">Total (100)</th>
-                  <th className="py-2.5 px-3 text-center">Grade</th>
-                  <th className="py-2.5 px-3 text-center">GP</th>
-                  <th className="py-2.5 px-3 text-center">Result</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {student.subjects.map((s, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-700 dark:text-slate-300">{s.course_code}</td>
-                    <td className="py-2.5 px-3 font-medium">{s.course_name}</td>
-                    <td className="py-2.5 px-3 text-center font-semibold">{s.credits}</td>
-                    <td className="py-2.5 px-3 text-center">{s.internal_marks}</td>
-                    <td className="py-2.5 px-3 text-center">{s.external_marks}</td>
-                    <td className="py-2.5 px-3 text-center font-bold text-slate-900 dark:text-white">{s.total_marks}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold border ${s.color}`}>
-                        {s.grade}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-bold">{s.grade_points}</td>
-                    <td className="py-2.5 px-3 text-center font-bold">
-                      {s.is_passed ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">P</span>
-                      ) : (
-                        <span className="text-rose-600 dark:text-rose-400">F</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Academic Result Footer */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
-            <div>
-              <span className="text-slate-400 block font-bold text-[10px] uppercase">Earned / Attempted Credits</span>
-              <span className="font-bold text-sm text-slate-800 dark:text-white">{student.total_credits_earned} / {student.total_credits_attempted}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold text-[10px] uppercase">Semester SGPA</span>
-              <span className="font-bold text-base text-blue-600 dark:text-blue-400">{student.sgpa} / 10.0</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold text-[10px] uppercase">Cumulative CGPA</span>
-              <span className="font-bold text-base text-indigo-600 dark:text-indigo-400">{student.cgpa} / 10.0</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-bold text-[10px] uppercase">Overall Semester Result</span>
-              <span className={`font-bold text-sm ${student.status === 'PASSED' ? 'text-emerald-600' : 'text-amber-600'}`}>{student.status}</span>
-            </div>
-          </div>
-
-          {/* Signatures Footer */}
-          <div className="pt-8 flex justify-between text-xs text-slate-400 border-t border-slate-200 dark:border-slate-700">
-            <div>
-              <p className="font-bold text-slate-600 dark:text-slate-300">Controller of Examinations</p>
-              <p className="text-[10px] mt-4">Verified & Authenticated Document</p>
-            </div>
-            <div className="text-right">
-              <p className="font-bold text-slate-600 dark:text-slate-300">Dean of Academics</p>
-              <p className="text-[10px] mt-4">Date of Issue: {new Date().toLocaleDateString()}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Modal Buttons */}
-        <div className="bg-slate-50 dark:bg-slate-800 p-4 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold transition-colors"
-          >
-            Close
-          </button>
-          <button
-            onClick={handlePrint}
-            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-md shadow-blue-500/30 transition-all flex items-center gap-2"
-          >
-            🖨️ Print / Save PDF
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---- Edit Marks Modal Component ----
-function EditMarksModal({ student, onSave, onClose }) {
-  const [subjectMarks, setSubjectMarks] = useState(student.subjects.map(s => ({ ...s })));
-
-  const handleInternalChange = (idx, val) => {
-    const internal = Math.min(40, Math.max(0, Number(val) || 0));
-    setSubjectMarks(prev => prev.map((s, i) => {
-      if (i !== idx) return s;
-      const total = internal + s.external_marks;
-      const gradeInfo = getGradeInfo(total);
-      return {
-        ...s,
-        internal_marks: internal,
-        total_marks: total,
-        grade: gradeInfo.grade,
-        grade_points: gradeInfo.gp,
-        color: gradeInfo.color,
-        is_passed: gradeInfo.gp > 0
-      };
-    }));
-  };
-
-  const handleExternalChange = (idx, val) => {
-    const external = Math.min(60, Math.max(0, Number(val) || 0));
-    setSubjectMarks(prev => prev.map((s, i) => {
-      if (i !== idx) return s;
-      const total = s.internal_marks + external;
-      const gradeInfo = getGradeInfo(total);
-      return {
-        ...s,
-        external_marks: external,
-        total_marks: total,
-        grade: gradeInfo.grade,
-        grade_points: gradeInfo.gp,
-        color: gradeInfo.color,
-        is_passed: gradeInfo.gp > 0
-      };
-    }));
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl p-6 space-y-5 animate-scale-up">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div>
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white">Edit Subject Marks</h3>
-            <p className="text-xs text-slate-500">{student.full_name} ({student.usn}) — Sem {student.semester}</p>
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
-        </div>
-
-        <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
-          {subjectMarks.map((s, idx) => (
-            <div key={idx} className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4">
-              <div className="flex-1">
-                <p className="font-bold text-xs text-slate-800 dark:text-white">{s.course_code} - {s.course_name}</p>
-                <span className="text-[11px] text-slate-500">Credits: {s.credits}</span>
+      {/* Semester Transcript Summaries */}
+      {transcript.length > 0 && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {transcript.map((semObj) => (
+            <div key={semObj.semester} className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-100 dark:border-slate-700">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Semester {semObj.semester}</span>
+                <span className="text-[11px] text-slate-400">{semObj.academic_year}</span>
               </div>
-              <div className="flex items-center gap-3">
-                <div>
-                  <label className="block text-[10px] text-slate-400 font-bold uppercase">Internal (40)</label>
-                  <input
-                    type="number"
-                    max="40"
-                    min="0"
-                    value={s.internal_marks}
-                    onChange={e => handleInternalChange(idx, e.target.value)}
-                    className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-center font-bold text-xs text-slate-800 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-slate-400 font-bold uppercase">External (60)</label>
-                  <input
-                    type="number"
-                    max="60"
-                    min="0"
-                    value={s.external_marks}
-                    onChange={e => handleExternalChange(idx, e.target.value)}
-                    className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-center font-bold text-xs text-slate-800 dark:text-white"
-                  />
-                </div>
-                <div className="text-center w-16">
-                  <span className="block text-[10px] text-slate-400 font-bold uppercase">Total / Grade</span>
-                  <span className="font-extrabold text-xs text-blue-600 dark:text-blue-400">{s.total_marks} ({s.grade})</span>
-                </div>
-              </div>
+              <p className="text-xl font-black text-blue-600 mt-1">SGPA {semObj.sgpa}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{semObj.courses?.length || 0} subjects • {semObj.credits} credits</p>
             </div>
           ))}
         </div>
+      )}
 
-        <div className="flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800 pt-4">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => onSave(subjectMarks)}
-            className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-md shadow-blue-500/30"
-          >
-            Save Marks & Recalculate SGPA
-          </button>
+      {/* Records Table */}
+      {loading ? (
+        <div className="p-8 text-center text-sm text-slate-400 bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700">
+          Loading academic records from PostgreSQL...
         </div>
-      </div>
+      ) : filteredRecords.length === 0 ? (
+        <div className="p-8 text-center text-sm text-slate-500 bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 space-y-2">
+          <p className="font-semibold text-slate-700 dark:text-slate-200">
+            No subject-level academic records stored in PostgreSQL for {activeStudent ? `${activeStudent.first_name} ${activeStudent.last_name}` : 'this selection'} yet.
+          </p>
+          <p className="text-xs text-slate-400">
+            The 2,000 imported base-paper records track semester-level CGPA and timeseries summaries; use &ldquo;+ Add Marks Record&rdquo; after creating a course to record course marks.
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-700/50 border-b border-slate-100 dark:border-slate-700 text-xs font-semibold text-slate-500 uppercase">
+                  <th className="px-4 py-3">Sem / Year</th>
+                  <th className="px-4 py-3">Course</th>
+                  <th className="px-4 py-3 text-center">Internal</th>
+                  <th className="px-4 py-3 text-center">External</th>
+                  <th className="px-4 py-3 text-center">Total / Max</th>
+                  <th className="px-4 py-3 text-center">Grade</th>
+                  <th className="px-4 py-3 text-center">GP</th>
+                  {isStaff && <th className="px-4 py-3 text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                {filteredRecords.map((r) => {
+                  const c = courseMap[r.course_id];
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/30">
+                      <td className="px-4 py-3 text-xs font-semibold">Sem {r.semester_number} ({r.academic_year})</td>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-slate-800 dark:text-white text-xs">{c?.course_code || 'COURSE'}</p>
+                        <p className="text-xs text-slate-500">{c?.name || r.course_id}</p>
+                      </td>
+                      <td className="px-4 py-3 text-center text-xs">{r.internal_marks}</td>
+                      <td className="px-4 py-3 text-center text-xs">{r.external_marks}</td>
+                      <td className="px-4 py-3 text-center text-xs font-bold">{r.total_marks} / {r.max_marks}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-lg text-xs font-bold ${GRADE_STYLE[r.grade] || 'bg-slate-100 text-slate-700'}`}>
+                          {r.grade}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center text-xs font-bold text-indigo-600">{r.grade_points}</td>
+                      {isStaff && (
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(r)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-semibold"
+                          >
+                            ✏️ Edit
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Add Marks Modal */}
+      {showAddModal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">Add Academic Marks Record</h3>
+              <button type="button" onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-600 text-xl">✕</button>
+            </div>
+            <form onSubmit={handleAddRecord} className="space-y-3">
+              <div>
+                <label htmlFor="add-ar-stu" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Student</label>
+                <select
+                  id="add-ar-stu"
+                  value={addForm.student_id}
+                  onChange={(e) => setAddForm({ ...addForm, student_id: e.target.value })}
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-white"
+                >
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>{s.first_name} {s.last_name} ({s.student_id})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="add-ar-course" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Course</label>
+                <select
+                  id="add-ar-course"
+                  value={addForm.course_id}
+                  onChange={(e) => setAddForm({ ...addForm, course_id: e.target.value })}
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-white"
+                >
+                  {courses.length === 0 ? (
+                    <option value="">No courses in PostgreSQL (add a course first)</option>
+                  ) : (
+                    courses.map((c) => (
+                      <option key={c.id} value={c.id}>{c.course_code} — {c.name}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="add-ar-sem" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Semester (1-12)</label>
+                  <input
+                    id="add-ar-sem"
+                    type="number"
+                    min="1"
+                    max="12"
+                    value={addForm.semester_number}
+                    onChange={(e) => setAddForm({ ...addForm, semester_number: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-ar-yr" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Academic Year</label>
+                  <input
+                    id="add-ar-yr"
+                    value={addForm.academic_year}
+                    onChange={(e) => setAddForm({ ...addForm, academic_year: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="add-ar-int" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Internal Marks</label>
+                  <input
+                    id="add-ar-int"
+                    type="number"
+                    min="0"
+                    max="500"
+                    value={addForm.internal_marks}
+                    onChange={(e) => setAddForm({ ...addForm, internal_marks: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-ar-ext" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">External Marks</label>
+                  <input
+                    id="add-ar-ext"
+                    type="number"
+                    min="0"
+                    max="500"
+                    value={addForm.external_marks}
+                    onChange={(e) => setAddForm({ ...addForm, external_marks: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="add-ar-max" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Max Marks</label>
+                  <input
+                    id="add-ar-max"
+                    type="number"
+                    min="1"
+                    max="1000"
+                    value={addForm.max_marks}
+                    onChange={(e) => setAddForm({ ...addForm, max_marks: e.target.value })}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-2 rounded-xl border border-slate-200 text-xs">Cancel</button>
+                <button type="submit" disabled={saving || courses.length === 0} className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">
+                  {saving ? 'Saving...' : 'Save Academic Record'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Marks Modal */}
+      {editingRecord && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white">Edit Subject Marks</h3>
+              <button type="button" onClick={() => setEditingRecord(null)} className="text-slate-400 hover:text-slate-600 text-xl">✕</button>
+            </div>
+            <form onSubmit={handleUpdateRecord} className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="edit-ar-int" className="block text-xs font-medium mb-1">Internal</label>
+                  <input id="edit-ar-int" type="number" min="0" max="500" value={editForm.internal_marks}
+                    onChange={(e) => setEditForm({ ...editForm, internal_marks: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs" />
+                </div>
+                <div>
+                  <label htmlFor="edit-ar-ext" className="block text-xs font-medium mb-1">External</label>
+                  <input id="edit-ar-ext" type="number" min="0" max="500" value={editForm.external_marks}
+                    onChange={(e) => setEditForm({ ...editForm, external_marks: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs" />
+                </div>
+                <div>
+                  <label htmlFor="edit-ar-max" className="block text-xs font-medium mb-1">Max</label>
+                  <input id="edit-ar-max" type="number" min="1" max="1000" value={editForm.max_marks}
+                    onChange={(e) => setEditForm({ ...editForm, max_marks: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs" />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setEditingRecord(null)} className="flex-1 py-2 rounded-xl border border-slate-200 text-xs">Cancel</button>
+                <button type="submit" disabled={saving} className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                  {saving ? 'Updating...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Official Grade Card Modal */}
+      {showGradeCard && activeStudent && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 w-full max-w-2xl shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 dark:text-white">Official PostgreSQL Grade Card</h3>
+                <p className="text-xs text-slate-500">
+                  {activeStudent.first_name} {activeStudent.last_name} ({activeStudent.student_id}) •{' '}
+                  {deptMap[activeStudent.department_id]?.name || activeStudent.department_name || 'Department'} • CGPA {activeStudent.cgpa ?? 'N/A'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowGradeCard(false)} className="text-slate-400 hover:text-slate-600 text-xl">✕</button>
+            </div>
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 font-bold text-slate-500">
+                    <th className="py-2">Sem</th>
+                    <th className="py-2">Course</th>
+                    <th className="py-2 text-center">Marks</th>
+                    <th className="py-2 text-center">Grade</th>
+                    <th className="py-2 text-center">GP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredRecords.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-2">Sem {r.semester_number}</td>
+                      <td className="py-2 font-semibold">{courseMap[r.course_id]?.course_code || ''} {courseMap[r.course_id]?.name || ''}</td>
+                      <td className="py-2 text-center">{r.total_marks}/{r.max_marks}</td>
+                      <td className="py-2 text-center font-bold">{r.grade}</td>
+                      <td className="py-2 text-center">{r.grade_points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end gap-3 pt-2 border-t border-slate-200">
+              <button type="button" onClick={() => setShowGradeCard(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs">Close</button>
+              <button type="button" onClick={() => window.print()} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">🖨️ Print Grade Card</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

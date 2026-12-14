@@ -2,7 +2,7 @@ name: SAPFS CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop, research-grade-validation]
+    branches: [main, develop, research-grade-validation, full-project-audit]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -41,24 +41,21 @@ jobs:
           pip install -r requirements.txt
           python -m pip install pytest-cov
 
-      - name: Initialize test database
+      - name: Initialize test database via Alembic and verify idempotent seed
         env:
-          PGPASSWORD: sapfs_pass
+          DATABASE_SYNC_URL: postgresql+psycopg2://sapfs_user:sapfs_pass@localhost:5432/sapfs_test
         run: |
-          psql -v ON_ERROR_STOP=1 \
-            -h localhost \
-            -U sapfs_user \
-            -d sapfs_test \
-            -f database/migrations/001_initial_schema.sql
-        # env:
-        #   DATABASE_URL: postgresql+asyncpg://sapfs_user:sapfs_pass@localhost:5432/sapfs_test
-        # run: |
-        #   cd backend
-        #   alembic upgrade head
+          cd backend
+          alembic upgrade head
+          python -m app.db.seed_loader
+          # Second run must safely detect existing rows and skip without error
+          python -m app.db.seed_loader
 
-      - name: Run tests
+      - name: Run tests (CI-safe without ignored research_outputs CSVs)
         env:
           DATABASE_URL: postgresql+asyncpg://sapfs_user:sapfs_pass@localhost:5432/sapfs_test
+          DATABASE_SYNC_URL: postgresql+psycopg2://sapfs_user:sapfs_pass@localhost:5432/sapfs_test
+          REDIS_URL: redis://localhost:6379
           JWT_SECRET_KEY: test-secret-key
           SECRET_KEY: test-secret-key
         run: |
@@ -88,18 +85,124 @@ jobs:
         with: { name: frontend-build, path: frontend/build/ }
 
   docker-build:
-    name: Docker Build Test
+    name: Docker Build & Container Smoke Test
     needs: [backend-tests, frontend-build]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Build backend Docker image
-        run: docker build -f deployment/docker/Dockerfile.backend -t sapfs-backend:ci backend/
+
+      - name: Validate Docker Compose configuration
+        run: |
+          cp deployment/docker/.env.example /tmp/sapfs-ci.env
+          docker compose --env-file /tmp/sapfs-ci.env -f deployment/docker/docker-compose.yml config -q
+          rm -f /tmp/sapfs-ci.env
+
+      - name: Build backend Docker image (repo root context matching Compose)
+        run: docker build -f deployment/docker/Dockerfile.backend -t sapfs-backend:ci .
+
       - name: Build frontend Docker image
-        run: docker build -f deployment/docker/Dockerfile.frontend -t sapfs-frontend:ci frontend/
+        run: docker build --build-arg REACT_APP_API_URL=/api/v1 -f deployment/docker/Dockerfile.frontend -t sapfs-frontend:ci frontend/
+
+      - name: Container runtime smoke tests (Alembic, Health, V3 Predict/Simulate/Batch & Diagnostics)
+        run: |
+          docker network create sapfs_ci_net
+          docker run -d --name sapfs_ci_pg --network sapfs_ci_net \
+            -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
+            postgres:16-alpine
+          docker run -d --name sapfs_ci_redis --network sapfs_ci_net redis:7-alpine
+
+          for i in $(seq 1 30); do
+            if docker exec sapfs_ci_pg pg_isready -U sapfs_ci -d sapfs_ci_db >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+
+          docker run --rm --network sapfs_ci_net \
+            -e POSTGRES_HOST=sapfs_ci_pg -e POSTGRES_PORT=5432 \
+            -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
+            -e SECRET_KEY=ci-runtime-secret-key-min-32-chars \
+            -e JWT_SECRET_KEY=ci-runtime-jwt-secret-key-min-32 \
+            sapfs-backend:ci alembic upgrade head
+
+          docker run --rm --network sapfs_ci_net \
+            -v "$PWD/database/seeds:/app/database/seeds:ro" \
+            -e POSTGRES_HOST=sapfs_ci_pg -e POSTGRES_PORT=5432 \
+            -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
+            sapfs-backend:ci python -m app.db.seed_loader
+
+          docker run -d --name sapfs_ci_be --network sapfs_ci_net -p 127.0.0.1:8000:8000 \
+            -e POSTGRES_HOST=sapfs_ci_pg -e POSTGRES_PORT=5432 \
+            -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
+            -e REDIS_URL=redis://sapfs_ci_redis:6379 \
+            -e SECRET_KEY=ci-runtime-secret-key-min-32-chars \
+            -e JWT_SECRET_KEY=ci-runtime-jwt-secret-key-min-32 \
+            -e DEBUG=false \
+            sapfs-backend:ci
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health | grep -q '"healthy"'; then break; fi
+            sleep 2
+          done
+
+          python3 - <<'PY'
+          import json, urllib.request
+          def req(path, method="GET", body=None, token=None):
+              data = json.dumps(body).encode() if body is not None else None
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              r = urllib.request.Request(f"http://127.0.0.1:8000{path}", data=data, headers=headers, method=method)
+              with urllib.request.urlopen(r, timeout=60) as resp:
+                  return resp.status, json.loads(resp.read().decode())
+
+          st, health = req("/health")
+          assert st == 200 and health["database"] == "connected" and health["redis"] == "connected", health
+
+          st, auth = req("/api/v1/auth/login", "POST", {"email": "admin@sapfs.edu", "password": "Admin@123"})
+          assert st == 200 and "access_token" in auth
+          tok = auth["access_token"]
+
+          st, pred = req("/api/v1/predictions/predict", "POST", {
+              "student_id": "e1111111-1111-1111-1111-111111111111",
+              "prediction_type": "next_sem_sgpa"
+          }, tok)
+          assert st == 200 and pred["model_version"] == "v3.0-Stacking", pred
+
+          st, sim = req("/api/v1/predictions/simulate", "POST", {
+              "current_gpa": 8.0, "target_attendance": 90.0,
+              "target_assignment_rate": 0.9, "target_backlogs": 0
+          }, tok)
+          assert st == 200 and sim["model_version"] == "v3.0-Stacking", sim
+
+          st, batch = req("/api/v1/predictions/batch-predict?limit=2", "GET", None, tok)
+          assert st == 200 and batch["model_version"] == "v3.0-Stacking" and len(batch["results"]) == 2, batch
+
+          st, ev = req("/api/v2/agents/evaluation", "GET", None, tok)
+          assert st == 200 and "stacking_5" in ev, ev
+
+          st, diag = req("/api/v2/agents/evaluation/diagnostics", "GET", None, tok)
+          assert st == 200 and diag["available"] is True and diag["n_test_samples"] > 0, diag
+          print("CI container runtime smoke tests passed cleanly!")
+          PY
+
+          docker run -d --name sapfs_ci_fe --network sapfs_ci_net -p 127.0.0.1:3000:80 sapfs-frontend:ci
+          curl -fsS http://127.0.0.1:3000/ | grep -qi "<!doctype html"
+
+      - name: Cleanup smoke test containers
+        if: always()
+        run: |
+          docker rm -f sapfs_ci_fe sapfs_ci_be sapfs_ci_redis sapfs_ci_pg >/dev/null 2>&1 || true
+          docker network rm sapfs_ci_net >/dev/null 2>&1 || true
+
       - name: Security scan
-        uses: aquasecurity/trivy-action@master
-        with: { image-ref: 'sapfs-backend:ci', format: 'table', exit-code: '0' }
+        # Pinned to immutable commit SHA of official aquasecurity/trivy-action release v0.36.0.
+        # ignore-unfixed: true fails CI only on CRITICAL/HIGH vulnerabilities that already have an upstream fix available.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: 'sapfs-backend:ci'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
 
   deploy-staging:
     name: Deploy to Staging

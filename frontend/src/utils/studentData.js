@@ -1,6 +1,6 @@
 /**
- * studentData.js
- * Centralized data service for 2,000 real dataset records from student_performance_dataset.csv
+ * studentData.js (deprecated legacy frontend helper — unused by active React pages)
+ * Active pages query PostgreSQL REST APIs directly via frontend/src/services/api.js.
  */
 
 const DEPT_LIST = ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL', 'AI & DS'];
@@ -184,35 +184,9 @@ export async function loadDatasetStudents() {
   if (cachedStudents && cachedStudents.length > 0) {
     return cachedStudents;
   }
-  if (loadPromise) {
-    return loadPromise;
-  }
-
-  loadPromise = (async () => {
-    try {
-      const resp = await fetch('/student_performance_dataset.csv');
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      const text = await resp.text();
-      const lines = text.split('\n');
-      const students = [];
-      for (let i = 1; i < lines.length; i++) {
-        const item = parseCSVLine(lines[i], i);
-        if (item) students.push(item);
-      }
-      if (students.length > 0) {
-        cachedStudents = students;
-        return students;
-      }
-    } catch (e) {
-      console.warn('Dataset CSV fetch failed, using fallback list:', e);
-    }
-    cachedStudents = generateFallbackStudents(50);
-    return cachedStudents;
-  })();
-
-  return loadPromise;
+  console.warn('studentData.js is deprecated; active views load records from PostgreSQL REST APIs.');
+  cachedStudents = [];
+  return cachedStudents;
 }
 
 export function generateFallbackStudents(count = 50) {

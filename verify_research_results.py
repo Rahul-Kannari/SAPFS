@@ -155,7 +155,9 @@ def verify_all() -> dict:
 
     report = {
         "status": "ALL_INDEPENDENT_CHECKS_PASSED",
-        "generated_utc": datetime.datetime.utcnow().isoformat() + "Z",
+        "generated_utc": datetime.datetime.now(
+            datetime.timezone.utc
+        ).isoformat().replace("+00:00", "Z"),
         "git_commit": git_rev,
         "environment": {
             "python": platform.python_version(),

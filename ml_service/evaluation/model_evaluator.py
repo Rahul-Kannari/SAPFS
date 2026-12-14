@@ -39,7 +39,12 @@ RESULTS_DIR = os.path.join(os.path.dirname(__file__), "../models")
 os.makedirs(RESULTS_DIR, exist_ok=True)
 
 
-def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, float]:
+def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[str, Optional[float]]:
+    """
+    Compute continuous regression metrics.
+    MAPE Policy: Percentage scale (0-100%); computed strictly over finite pairs with
+    |actual| > 1e-9 (zero actuals excluded explicitly; returns None when undefined).
+    """
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
     err = y_pred - y_true
@@ -52,7 +57,12 @@ def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[s
     medae = float(median_absolute_error(y_true, y_pred))
     exp_var = float(explained_variance_score(y_true, y_pred))
     mbe = float(np.mean(err))
-    mape = float(np.mean(abs_err / np.clip(np.abs(y_true), 0.1, None)) * 100.0)
+    nonzero = np.isfinite(y_true) & np.isfinite(y_pred) & (np.abs(y_true) > 1e-9)
+    mape: Optional[float] = (
+        round(float(np.mean(abs_err[nonzero] / np.abs(y_true[nonzero])) * 100.0), 2)
+        if np.any(nonzero)
+        else None
+    )
 
     tol_025 = float(np.mean(abs_err <= 0.25))
     tol_050 = float(np.mean(abs_err <= 0.50))
@@ -66,7 +76,7 @@ def compute_regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> Dict[s
         "medae": round(medae, 4),
         "explained_variance": round(exp_var, 4),
         "mbe": round(mbe, 4),
-        "mape": round(mape, 2),
+        "mape": mape,
         "tolerance_acc_025": round(tol_025, 4),
         "tolerance_acc_050": round(tol_050, 4),
         "tolerance_acc_100": round(tol_100, 4),

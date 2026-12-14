@@ -1,0 +1,51 @@
+# Version control & IDE
+.git
+.github
+.vscode
+.idea
+
+# Environment files & credentials
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python environments & caches
+**/venv/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.coverage
+coverage.xml
+
+# Node artifacts
+**/node_modules/
+frontend/build/
+
+# ML training scripts, raw/ignored research data, legacy V1 binaries, and logs
+ml_training/
+research_outputs/
+backend/ml_models/
+backend/uploads/
+backend/logs/
+ml_service/logs/
+ml_service/catboost_info/
+ml_service/models/*_v1.*
+ml_service/models/*_v2.*
+
+# Database dumps, tests, audit reports, screenshots, and archives
+database/backups/
+**/*.sql.gz
+**/*.dump
+**/*.bak
+**/*.zip
+backend/tests/
+PRESENTATION_READINESS/
+PROJECT_AUDIT/
+docs/
+all_*.txt
+all_*.json
+*_routes.txt
+audit_*.txt

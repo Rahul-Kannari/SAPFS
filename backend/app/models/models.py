@@ -92,12 +92,12 @@ class Student(Base):
     
     user = relationship("User", back_populates="student")
     department = relationship("Department", back_populates="students")
-    enrollments = relationship("Enrollment", back_populates="student")
-    academic_records = relationship("AcademicRecord", back_populates="student")
-    attendance_records = relationship("Attendance", back_populates="student")
-    submissions = relationship("AssignmentSubmission", back_populates="student")
-    predictions = relationship("Prediction", back_populates="student")
-    performance_timeseries = relationship("StudentPerformanceTimeseries", back_populates="student")
+    enrollments = relationship("Enrollment", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
+    academic_records = relationship("AcademicRecord", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
+    attendance_records = relationship("Attendance", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
+    submissions = relationship("AssignmentSubmission", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
+    predictions = relationship("Prediction", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
+    performance_timeseries = relationship("StudentPerformanceTimeseries", back_populates="student", cascade="all, delete-orphan", passive_deletes=True)
 
 class Faculty(Base):
     __tablename__ = "faculty"
@@ -269,7 +269,7 @@ class Notification(Base):
     notification_type = Column(String(50), default="general")
     is_read = Column(Boolean, default=False)
     priority = Column(Integer, default=1)
-    notification_metadata = Column(JSON)
+    notification_metadata = Column("metadata", JSON)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
     
     user = relationship("User", back_populates="notifications")

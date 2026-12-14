@@ -1,62 +1,113 @@
-version: '3.9'
-
 services:
-  # PostgreSQL Database
+  # PostgreSQL Database (internal network by default; optional localhost dev port documented below)
   db:
     image: postgres:16-alpine
-    container_name: sapfs_db
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_db
     environment:
-      POSTGRES_DB: sapfs_db
-      POSTGRES_USER: sapfs_user
-      POSTGRES_PASSWORD: sapfs_pass
+      POSTGRES_DB: ${POSTGRES_DB:-sapfs_db}
+      POSTGRES_USER: ${POSTGRES_USER:-sapfs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../database/migrations:/docker-entrypoint-initdb.d/migrations:ro
-      - ../../database/seeds:/docker-entrypoint-initdb.d/seeds:ro
-    ports:
-      - "5432:5432"
+    # Optional localhost-only exposure for debugging (keep unexposed in production):
+    # ports:
+    #   - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sapfs_user -d sapfs_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-sapfs_user} -d $${POSTGRES_DB:-sapfs_db}"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks: [sapfs_network]
     restart: unless-stopped
 
-  # Redis Cache
+  # Redis Cache (internal network by default)
   redis:
     image: redis:7-alpine
-    container_name: sapfs_redis
-    ports:
-      - "6379:6379"
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_redis
+    # Optional localhost-only exposure for debugging:
+    # ports:
+    #   - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
+      timeout: 5s
+      retries: 5
     networks: [sapfs_network]
     restart: unless-stopped
 
-  # FastAPI Backend
+  # Authoritative Alembic Schema Migration Job (fails safely if un-stamped DB already exists)
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile.backend
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_migrate
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-sapfs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sapfs_db}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [sapfs_network]
+    restart: "no"
+
+  # Explicit, Optional, Idempotent Demo Seed Loader:
+  #   docker compose --profile seed run --rm seed
+  seed:
+    profiles: ["seed"]
+    build:
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile.backend
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_seed
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-sapfs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sapfs_db}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+    volumes:
+      - ../../database/seeds:/app/database/seeds:ro
+    command: ["python", "-m", "app.db.seed_loader"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [sapfs_network]
+    restart: "no"
+
+  # FastAPI Backend + Self-Contained V3 ML Ensemble
   backend:
     build:
-      context: ../../backend
-      dockerfile: ../deployment/docker/Dockerfile.backend
-    container_name: sapfs_backend
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile.backend
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://sapfs_user:sapfs_pass@db:5432/sapfs_db
-      DATABASE_SYNC_URL: postgresql://sapfs_user:sapfs_pass@db:5432/sapfs_db
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-sapfs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sapfs_db}
       REDIS_URL: redis://redis:6379
-      SECRET_KEY: your-super-secret-key-change-in-production
-      JWT_SECRET_KEY: your-jwt-secret-key-change-in-production
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-10}
       DEBUG: "false"
-      CORS_ORIGINS: '["http://localhost:3000","http://frontend:80"]'
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost","http://127.0.0.1","http://localhost:3000","http://localhost:8080"]}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
-      - ../../ml_training/models:/app/ml_models:ro
-      - uploads_data:/app/uploads
+      - uploads_data:/app/backend/uploads
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     networks: [sapfs_network]
     restart: unless-stopped
     healthcheck:
@@ -65,31 +116,32 @@ services:
       timeout: 10s
       retries: 3
 
-  # React Frontend
+  # React Frontend Static SPA
   frontend:
     build:
       context: ../../frontend
       dockerfile: ../deployment/docker/Dockerfile.frontend
-    container_name: sapfs_frontend
-    ports:
-      - "3000:80"
+      args:
+        REACT_APP_API_URL: ${REACT_APP_API_URL:-/api/v1}
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_frontend
+    expose:
+      - "80"
     depends_on:
-      - backend
+      backend: { condition: service_healthy }
     networks: [sapfs_network]
     restart: unless-stopped
 
-  # Nginx Reverse Proxy
+  # Nginx Reverse Proxy (HTTP only; terminate TLS via external proxy or add SSL listener/certs before enabling 443)
   nginx:
     image: nginx:alpine
-    container_name: sapfs_nginx
+    container_name: ${SAPFS_PROJECT_NAME:-sapfs}_nginx
     ports:
-      - "80:80"
-      - "443:443"
+      - "${NGINX_HTTP_PORT:-80}:80"
     volumes:
       - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - backend
-      - frontend
+      backend: { condition: service_healthy }
+      frontend: { condition: service_started }
     networks: [sapfs_network]
     restart: unless-stopped
 

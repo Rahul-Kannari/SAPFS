@@ -10,92 +10,49 @@ const roles = [
   { id: 'student', label: 'Student', icon: '🎓', color: 'from-emerald-600 to-emerald-800', desc: 'Performance tracking' },
 ];
 
-const demoCredentials = {
-  admin: { email: 'admin@sapfs.edu', password: 'Admin@123', label: 'Admin Portal' },
-  faculty: { email: 'dr.sharma@sapfs.edu', password: 'Faculty@123', label: 'Dr. Sharma (Faculty)' },
-  student: { email: 'ananya.gupta@student.sapfs.edu', password: 'Student@123', label: 'Ananya Gupta (Student ID 1)' },
-};
-
-const datasetStudents = [
-  { id: '1', name: 'Ananya Gupta', email: 'ananya.gupta@student.sapfs.edu', cgpa: 2.45, att: '91.3%', perf: 'High', dept: 'CSE' },
-  { id: '2', name: 'Rohan Kumar', email: 'rohan.kumar@student.sapfs.edu', cgpa: 3.03, att: '96.2%', perf: 'Medium', dept: 'IT' },
-  { id: '4', name: 'Aditya Chowdhury', email: 'aditya.chowdhury@student.sapfs.edu', cgpa: 1.15, att: '51.7%', perf: 'Medium', dept: 'EEE' },
-  { id: '7', name: 'Pooja Agarwal', email: 'pooja.agarwal@student.sapfs.edu', cgpa: 3.57, att: '98.0%', perf: 'High', dept: 'AI & DS' },
-];
-
 export default function LoginPage() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const [selectedRole, setSelectedRole] = useState('admin');
-  const [email, setEmail] = useState('admin@sapfs.edu');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   const handleRoleSelect = (role) => {
     setSelectedRole(role);
-    setEmail(demoCredentials[role].email);
-    setPassword(demoCredentials[role].password);
+    setErrorMsg(null);
   };
 
   const executeLogin = async (targetEmail, targetPassword, targetRole) => {
     setLoading(true);
-    const em = targetEmail || email;
-    const pw = targetPassword || password;
+    setErrorMsg(null);
+    const em = targetEmail !== undefined ? targetEmail : email;
+    const pw = targetPassword !== undefined ? targetPassword : password;
     const rl = targetRole || selectedRole;
 
     try {
       const res = await authAPI.login({ email: em, password: pw });
       const { access_token, refresh_token, role: serverRole, user_id, student_profile } = res.data;
+      if (!access_token || !user_id) {
+        throw new Error('Authentication server returned an incomplete token payload.');
+      }
       const finalRole = serverRole || rl;
-      
-      const matchedStudent = datasetStudents.find(s => s.email.toLowerCase() === em.toLowerCase()) || datasetStudents[0];
-      const activeProfile = student_profile || (finalRole === 'student' ? {
-        student_id: matchedStudent.id,
-        first_name: matchedStudent.name.split(' ')[0],
-        last_name: matchedStudent.name.split(' ')[1] || '',
-        full_name: matchedStudent.name,
-        email: em,
-        cgpa: matchedStudent.cgpa,
-        attendance_pct: parseFloat(matchedStudent.att),
-        lms_logins: 194,
-        study_hours: 26.6,
-        assignment_submission_rate: 96.7,
-        engagement_score: 43.33,
-        department: matchedStudent.dept,
-        risk_level: matchedStudent.perf === 'High' ? 'low' : 'medium'
-      } : null);
+      const activeProfile = student_profile || null;
 
-      login({ email: em, role: finalRole, id: user_id, ...activeProfile }, access_token, refresh_token, activeProfile);
+      login({ email: em, role: finalRole, id: user_id, ...(activeProfile || {}) }, access_token, refresh_token, activeProfile);
       toast.success(`Welcome back, ${activeProfile?.full_name || finalRole}!`);
       navigate('/dashboard');
     } catch (err) {
-      console.warn('API Auth warning:', err);
-      // Demo mode fallback: match any demo credential
-      const matchedStudent = datasetStudents.find(s => s.email.toLowerCase() === em.toLowerCase()) || datasetStudents[0];
-      const fallbackProfile = {
-        student_id: matchedStudent.id,
-        first_name: matchedStudent.name.split(' ')[0],
-        last_name: matchedStudent.name.split(' ')[1] || '',
-        full_name: matchedStudent.name,
-        email: em,
-        cgpa: matchedStudent.cgpa,
-        attendance_pct: parseFloat(matchedStudent.att),
-        lms_logins: 194,
-        study_hours: 26.6,
-        assignment_submission_rate: 96.7,
-        engagement_score: 43.33,
-        department: matchedStudent.dept,
-        risk_level: matchedStudent.perf === 'High' ? 'low' : 'medium'
-      };
-
-      const matchedRole = rl === 'student' ? 'student' : Object.keys(demoCredentials).find(
-        (r) => demoCredentials[r].email === em && demoCredentials[r].password === pw
-      ) || rl;
-
-      login({ email: em, role: matchedRole, id: 'demo-id', ...(matchedRole === 'student' ? fallbackProfile : {}) }, 'demo-token', 'demo-refresh', matchedRole === 'student' ? fallbackProfile : null);
-      toast.success(`Logged in as ${matchedRole === 'student' ? matchedStudent.name : matchedRole}`);
-      navigate('/dashboard');
+      const detail = err?.response?.data?.detail;
+      const msg = typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail) && detail[0]?.msg
+          ? detail[0].msg
+          : (err?.message || 'Invalid credentials or authentication service unavailable.');
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -106,23 +63,13 @@ export default function LoginPage() {
     executeLogin();
   };
 
-  const handleQuickLogin = (roleKey, customEmail) => {
-    const creds = demoCredentials[roleKey];
-    const targetEmail = customEmail || creds.email;
-    const targetPw = creds.password;
-    setSelectedRole(roleKey);
-    setEmail(targetEmail);
-    setPassword(targetPw);
-    executeLogin(targetEmail, targetPw, roleKey);
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
       {/* Background decoration */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {[...Array(20)].map((_, i) => (
           <div key={i} className="absolute w-2 h-2 rounded-full bg-blue-400/20 animate-pulse"
-            style={{ left: `${Math.random()*100}%`, top: `${Math.random()*100}%`, animationDelay: `${i*0.3}s` }} />
+            style={{ left: `${(i * 19 + 7) % 100}%`, top: `${(i * 29 + 11) % 100}%`, animationDelay: `${i*0.3}s` }} />
         ))}
       </div>
 
@@ -138,11 +85,11 @@ export default function LoginPage() {
               </div>
             </div>
             <h2 className="text-3xl font-bold mb-4 leading-tight">Smart Academic<br />Performance<br />Forecasting</h2>
-            <p className="text-blue-200 text-sm mb-8">AI-powered predictions using XGBoost + LSTM hybrid architecture with 92%+ accuracy</p>
+            <p className="text-blue-200 text-sm mb-8">AI-powered academic forecasting using a 5-model Hybrid Stacking Ensemble with SHAP explainability &amp; conformal prediction intervals</p>
             
             <div className="space-y-4">
               {[
-                { icon: '🤖', text: 'XGBoost + LSTM Hybrid ML' },
+                { icon: '🤖', text: '5-Model Stacking + BiLSTM-Attention' },
                 { icon: '📊', text: 'SHAP Explainable AI' },
                 { icon: '⚡', text: 'Real-time Risk Detection' },
                 { icon: '💡', text: 'Personalized Recommendations' },
@@ -184,55 +131,35 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
+              <label htmlFor="login-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
+              <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Enter institutional email"
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password</label>
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Password</label>
               <div className="relative">
-                <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required
+                <input id="login-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="Enter your password"
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm pr-12" />
-                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                <button type="button" aria-label="Toggle password visibility" onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                   {showPassword ? '🙈' : '👁️'}
                 </button>
               </div>
             </div>
-            <button type="submit" onClick={handleLogin} disabled={loading}
+            {errorMsg && (
+              <div id="login-error-alert" role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 font-semibold">
+                {errorMsg}
+              </div>
+            )}
+            <button type="submit" disabled={loading}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold text-sm transition-all shadow-lg shadow-blue-500/30 disabled:opacity-60 disabled:cursor-not-allowed">
               {loading ? '⏳ Signing in...' : `Sign In as ${roles.find(r => r.id === selectedRole)?.label}`}
             </button>
           </form>
 
-          <div className="mt-6 p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700">
-            <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">🔑 Quick Demo Sign In:</p>
-            <div className="flex flex-wrap gap-2 mb-3">
-              <button type="button" onClick={() => handleQuickLogin('admin')}
-                className="px-3 py-1.5 bg-purple-100 hover:bg-purple-200 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 rounded-lg text-xs font-bold transition-all border border-purple-300 dark:border-purple-700">
-                🛡️ Admin
-              </button>
-              <button type="button" onClick={() => handleQuickLogin('faculty')}
-                className="px-3 py-1.5 bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 rounded-lg text-xs font-bold transition-all border border-blue-300 dark:border-blue-700">
-                👨‍🏫 Faculty (Dr. Sharma)
-              </button>
-            </div>
-            
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">🎓 Original Dataset Students (Click to sign in):</p>
-            <div className="grid grid-cols-2 gap-2">
-              {datasetStudents.map((s) => (
-                <button key={s.id} type="button" onClick={() => handleQuickLogin('student', s.email)}
-                  className="p-2 text-left rounded-xl bg-white dark:bg-slate-700/70 hover:border-emerald-500 border border-slate-200 dark:border-slate-600 transition-all text-xs group shadow-2xs">
-                  <p className="font-bold text-slate-800 dark:text-white flex items-center justify-between">
-                    <span>{s.name}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-mono">ID {s.id}</span>
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{s.email}</p>
-                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">CGPA: {s.cgpa} · Att: {s.att} · {s.dept}</p>
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="mt-6 text-xs text-center text-slate-500 dark:text-slate-400">
+            Authenticated institutional access via JWT Bearer tokens. Contact administrator for account provisioning.
+          </p>
         </div>
       </div>
     </div>

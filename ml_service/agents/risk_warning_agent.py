@@ -217,8 +217,6 @@ class RiskWarningAgent:
 
     def load(self):
         iso_p = os.path.join(MODELS_DIR, "iso_forest_v3.pkl")
-        if not os.path.exists(iso_p):
-            iso_p = os.path.join(MODELS_DIR, "iso_forest_v2.pkl")
         xgb_p = os.path.join(MODELS_DIR, "risk_classifier_v3.pkl")
         if os.path.exists(iso_p):
             self.iso_forest = joblib.load(iso_p)

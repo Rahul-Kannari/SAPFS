@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
-import api, { studentsAPI } from '../../services/api';
+import api, { studentsAPI, predictionsAPI } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
-const DEMO_STUDENTS = [
-  { id: '1', name: 'Ananya Gupta', cgpa: 2.45, risk: 'safe', att: 91.3, backlogs: 0, study: 26.6, assign: 0.97, lms: 194 },
-  { id: '2', name: 'Rohan Kumar', cgpa: 3.12, risk: 'safe', att: 85.4, backlogs: 0, study: 21.0, assign: 0.88, lms: 145 },
-  { id: '4', name: 'Aditya Chowdhury', cgpa: 2.80, risk: 'safe', att: 88.1, backlogs: 0, study: 24.0, assign: 0.91, lms: 160 },
-  { id: 'e5555555', name: 'Vikram Das', cgpa: 1.89, risk: 'high', att: 55.0, backlogs: 5, study: 6.0, assign: 0.45, lms: 40 },
-];
-
 const RULE_ENGINE = (student) => {
-  const { att, assign, backlogs, study, cgpa, risk, lms } = student;
+  const att = Number(student.att ?? 80);
+  const assign = Number(student.assign ?? 0.85);
+  const backlogs = Number(student.backlogs ?? 0);
+  const study = Number(student.study ?? 15);
+  const cgpa = Number(student.cgpa ?? 7.0);
+  const lms = Number(student.lms ?? 10);
   const recs = { attendance: [], assignments: [], academics: [], study_habits: [], engagement: [], excellence: [] };
 
   if (att < 60) recs.attendance.push({ priority: 1, text: '🚨 URGENT: Attend ALL remaining classes — debarment risk below 60%', type: 'danger' });
@@ -86,18 +84,18 @@ const RecCard = ({ rec, category }) => {
 export default function RecommendationPage() {
   const { user, role } = useAuthStore();
   const currentStudent = role === 'student' && user ? {
-    id: String(user?.student_profile?.id || user?.student_profile?.Student_ID || user?.student_id || '1'),
-    name: user?.full_name || (user?.first_name ? `${user.first_name} ${user.last_name || ''}`.trim() : 'Ananya Gupta'),
-    cgpa: user?.student_profile?.cgpa || user?.student_profile?.Prior_GPA || user?.cgpa || 2.45,
-    risk: user?.student_profile?.risk_level || 'safe',
-    att: user?.student_profile?.attendance_pct || user?.student_profile?.Attendance_Rate || 91.3,
+    id: user.id,
+    name: user?.full_name || `${user?.first_name || ''} ${user?.last_name || ''}`.trim() || user?.email || 'Student',
+    cgpa: user?.cgpa != null ? parseFloat(user.cgpa) : null,
+    risk: user?.risk_level || 'medium',
+    att: user?.attendance_pct != null ? parseFloat(user.attendance_pct) : null,
     backlogs: 0,
-    study: user?.student_profile?.study_hours || user?.student_profile?.Study_Hours_Per_Week || 26.6,
-    assign: user?.student_profile?.assignment_submission_rate ? (user.student_profile.assignment_submission_rate / 100) : (user?.student_profile?.Assignment_Submission_Rate ? (user.student_profile.Assignment_Submission_Rate / 100) : 0.97),
-    lms: user?.student_profile?.lms_logins || user?.student_profile?.LMS_Logins || 194
-  } : DEMO_STUDENTS[0];
+    study: user?.study_hours != null ? parseFloat(user.study_hours) : null,
+    assign: user?.assignment_submission_rate != null ? (parseFloat(user.assignment_submission_rate) / 100) : null,
+    lms: user?.lms_logins != null ? parseInt(user.lms_logins, 10) : null,
+  } : null;
 
-  const [studentsList, setStudentsList] = useState(DEMO_STUDENTS);
+  const [studentsList, setStudentsList] = useState(currentStudent ? [currentStudent] : []);
   const [selected, setSelected] = useState(currentStudent);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
@@ -111,41 +109,94 @@ export default function RecommendationPage() {
           const mapped = raw.map(s => ({
             id: s.id,
             name: `${s.first_name || ''} ${s.last_name || ''}`.trim() || s.student_id,
-            cgpa: s.cgpa ? parseFloat(s.cgpa) : 2.5,
-            risk: s.risk_level || 'safe',
-            att: s.attendance_pct ? parseFloat(s.attendance_pct) : 85.0,
+            cgpa: s.cgpa != null ? parseFloat(s.cgpa) : null,
+            risk: s.risk_level || 'medium',
+            att: s.attendance_pct != null ? parseFloat(s.attendance_pct) : null,
             backlogs: s.backlogs || 0,
-            study: s.study_hours ? parseFloat(s.study_hours) : 20.0,
-            assign: s.assignment_submission_rate ? (parseFloat(s.assignment_submission_rate) / 100) : 0.9,
-            lms: s.lms_logins ? parseInt(s.lms_logins) : 100
+            study: s.study_hours != null ? parseFloat(s.study_hours) : null,
+            assign: s.assignment_submission_rate != null ? (parseFloat(s.assignment_submission_rate) / 100) : null,
+            lms: s.lms_logins != null ? parseInt(s.lms_logins, 10) : null,
           }));
           setStudentsList(mapped);
           setSelected(mapped[0]);
         }
-      }).catch(err => {
-        console.error('Failed to load students for recommendations:', err);
+      }).catch(() => {
+        toast.error('Failed to load PostgreSQL students for recommendations.');
       });
     }
   }, [role]);
 
   const handleGenerate = async () => {
-    setLoading(true);
-    await new Promise(r => setTimeout(r, 600));
-    try {
-      const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected.id);
-      if (isUUID) {
-        await api.post('/agents/predict-v2', {
-          student_id: selected.id,
-          use_ensemble: true
-        });
-      }
-    } catch (e) {
-      console.warn('Predict-v2 API call note:', e);
+    if (!selected?.id) {
+      toast.error('No student record selected');
+      return;
     }
-    setShownRecs(RULE_ENGINE(selected));
-    setGenerated(true);
-    setLoading(false);
-    toast.success('Personalised recommendations generated!');
+    setLoading(true);
+    try {
+      if (role === 'student') {
+        const predRes = await predictionsAPI.getByStudent(selected.id);
+        const latest = Array.isArray(predRes.data) ? predRes.data[0] : null;
+        const backendRecs = latest?.recommendations;
+        if (backendRecs && Array.isArray(backendRecs.priority_actions)) {
+          setShownRecs({
+            attendance: [],
+            assignments: [],
+            academics: backendRecs.priority_actions.map((text, idx) => ({
+              priority: idx === 0 ? 1 : 2,
+              text: String(text),
+              type: idx === 0 ? 'warning' : 'info',
+            })),
+            study_habits: (backendRecs.study_plan?.daily_routine || []).map((text) => ({
+              priority: 2,
+              text: String(text),
+              type: 'info',
+            })),
+            engagement: [],
+            excellence: [],
+          });
+          setGenerated(true);
+          toast.success('Loaded your saved AI recommendations from PostgreSQL!');
+          return;
+        }
+        setShownRecs(RULE_ENGINE(selected));
+        setGenerated(true);
+        toast.success('Generated advisory study plan from your current DB profile.');
+        return;
+      }
+
+      const res = await api.post('/agents/predict-v2', {
+        student_id: selected.id,
+        use_ensemble: true
+      });
+      const backendRecs = res.data?.recommendations;
+      if (backendRecs && Array.isArray(backendRecs.priority_actions)) {
+        setShownRecs({
+          attendance: [],
+          assignments: [],
+          academics: backendRecs.priority_actions.map((text, idx) => ({
+            priority: idx === 0 ? 1 : 2,
+            text: String(text),
+            type: idx === 0 ? 'warning' : 'info',
+          })),
+          study_habits: (backendRecs.study_plan?.daily_routine || []).map((text) => ({
+            priority: 2,
+            text: String(text),
+            type: 'info',
+          })),
+          engagement: [],
+          excellence: [],
+        });
+        setGenerated(true);
+        toast.success('AI Recommendations loaded from v3 RecommendationAgent!');
+        return;
+      }
+      setShownRecs(RULE_ENGINE(selected));
+      setGenerated(true);
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Could not reach RecommendationAgent.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDownloadStudyPlan = () => {
@@ -182,8 +233,9 @@ Generated by Smart Academic Forecasting System (SAPFS)
     toast.success(`Study Plan for ${selected.name} downloaded!`);
   };
 
-  const plan = STUDY_PLAN(selected);
-  const recs = shownRecs || RULE_ENGINE(selected);
+  const activeStudent = selected || { name: 'No student loaded', cgpa: null, att: null, backlogs: 0, study: null, risk: 'medium' };
+  const plan = STUDY_PLAN(activeStudent);
+  const recs = shownRecs || (selected ? RULE_ENGINE(activeStudent) : { attendance: [], assignments: [], academics: [], study_habits: [], engagement: [], excellence: [] });
   const totalRecs = Object.values(recs).flat().length;
   const priorityCount = Object.values(recs).flat().filter(r => r.priority === 1).length;
 
@@ -191,23 +243,23 @@ Generated by Smart Academic Forecasting System (SAPFS)
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">
             {role === 'student' ? 'My Personal Action Plan' : 'AI Recommendation Engine'}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            {role === 'student' ? 'Personalised academic improvement plan & study routine' : 'Agent 6 — Rule-based personalised academic improvement plan'}
+            {role === 'student' ? 'Personalised academic improvement plan & study routine' : 'Agent 6 — Personalised academic improvement plan'}
           </p>
         </div>
         <div className="flex gap-3">
           {role !== 'student' && (
-            <select value={selected.id} onChange={e => { setSelected(studentsList.find(s => s.id === e.target.value) || selected); setGenerated(false); setShownRecs(null); }}
+            <select value={selected?.id || ''} onChange={e => { setSelected(studentsList.find(s => s.id === e.target.value) || selected); setGenerated(false); setShownRecs(null); }}
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-              {studentsList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {studentsList.length === 0 ? <option value="">No students available</option> : studentsList.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           )}
-          <button onClick={handleGenerate} disabled={loading}
+          <button onClick={handleGenerate} disabled={loading || !selected?.id}
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold shadow-lg shadow-emerald-500/30 transition-all">
             {loading ? <><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Generating…</> : '💡 Generate Recommendations'}
           </button>
@@ -216,19 +268,19 @@ Generated by Smart Academic Forecasting System (SAPFS)
 
       {/* Student snapshot */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
-        <div className="flex items-center gap-4 mb-4">
+        <div className="flex flex-wrap items-center gap-4 mb-4">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-xl font-black">
-            {selected.name.split(' ').map(n => n[0]).join('')}
+            {(activeStudent.name || 'S').split(' ').map(n => n[0]).join('')}
           </div>
           <div>
-            <h3 className="font-bold text-slate-800 dark:text-white text-lg">{selected.name}</h3>
+            <h3 className="font-bold text-slate-800 dark:text-white text-lg">{activeStudent.name}</h3>
             <p className="text-sm text-slate-500">Personalised Recommendations • {totalRecs} suggestions • {priorityCount} priority actions</p>
           </div>
           <div className="ml-auto flex gap-6">
-            {[['CGPA', selected.cgpa, (selected.cgpa >= 7 || (selected.cgpa >= 2.2 && selected.cgpa <= 4.0)) ? '#10b981' : selected.cgpa >= 5 ? '#f59e0b' : '#ef4444'],
-            ['Attendance', `${selected.att}%`, selected.att >= 75 ? '#10b981' : '#ef4444'],
-            ['Backlogs', selected.backlogs, selected.backlogs === 0 ? '#10b981' : '#ef4444'],
-            ['Study/wk', `${selected.study}h`, selected.study >= 15 ? '#10b981' : '#ef4444']].map(([k, v, c]) => (
+            {[['CGPA', activeStudent.cgpa ?? 'N/A', (activeStudent.cgpa >= 7) ? '#10b981' : (activeStudent.cgpa >= 5) ? '#f59e0b' : '#ef4444'],
+            ['Attendance', activeStudent.att != null ? `${activeStudent.att}%` : 'N/A', (activeStudent.att ?? 0) >= 75 ? '#10b981' : '#ef4444'],
+            ['Backlogs', activeStudent.backlogs ?? 0, (activeStudent.backlogs ?? 0) === 0 ? '#10b981' : '#ef4444'],
+            ['Study/wk', activeStudent.study != null ? `${activeStudent.study}h` : 'N/A', (activeStudent.study ?? 0) >= 15 ? '#10b981' : '#ef4444']].map(([k, v, c]) => (
               <div key={k} className="text-center">
                 <p className="text-xl font-black" style={{ color: c }}>{v}</p>
                 <p className="text-xs text-slate-400">{k}</p>

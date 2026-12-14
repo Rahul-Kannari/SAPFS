@@ -1,26 +1,56 @@
 FROM python:3.11-slim
 
-WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/backend:/app/ml_service \
+    UVICORN_WORKERS=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc g++ libpq-dev curl \
+WORKDIR /app/backend
+
+# System runtime & build dependencies (libgomp1 required for LightGBM/XGBoost; libpq-dev for psycopg2)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc g++ libpq-dev libgomp1 curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install Python dependencies first for layer caching
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
-# Copy application
-COPY . .
+# Backend application code and Alembic migrations
+COPY backend/app /app/backend/app
+COPY backend/alembic /app/backend/alembic
+COPY backend/alembic.ini /app/backend/alembic.ini
 
-# Create directories
-RUN mkdir -p /app/uploads /app/ml_models /app/logs
+# ML runtime orchestration and validated V3 artifacts + evaluation JSONs only
+COPY ml_service/__init__.py ml_service/diagnostics_validator.py ml_service/agent_orchestrator.py ml_service/generate_evaluation_diagnostics.py /app/ml_service/
+COPY ml_service/agents /app/ml_service/agents
+COPY ml_service/evaluation /app/ml_service/evaluation
+COPY ml_service/research /app/ml_service/research
+COPY ml_service/models/__init__.py \
+     ml_service/models/best_hyperparams_v3.json \
+     ml_service/models/bilstm_attention_v3.keras \
+     ml_service/models/catboost_v3.pkl \
+     ml_service/models/evaluation_diagnostics_v3.json \
+     ml_service/models/evaluation_results_v3.json \
+     ml_service/models/fe_pipeline_v3.pkl \
+     ml_service/models/iso_forest_v3.pkl \
+     ml_service/models/lightgbm_v3.pkl \
+     ml_service/models/meta_ensemble_v3.pkl \
+     ml_service/models/random_forest_v3.pkl \
+     ml_service/models/risk_classifier_v3.pkl \
+     ml_service/models/xgboost_v3.pkl \
+     /app/ml_service/models/
 
-# Non-root user
-RUN useradd -m -u 1000 sapfs_user && chown -R sapfs_user:sapfs_user /app
+# SQL migration scripts referenced by Alembic baseline (seeds excluded from default image)
+COPY database/migrations /app/database/migrations
+
+# Writable runtime directories & non-root user
+RUN mkdir -p /app/backend/uploads /app/backend/logs /app/ml_service/logs \
+    && useradd -m -u 1000 sapfs_user \
+    && chown -R sapfs_user:sapfs_user /app
+
 USER sapfs_user
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1}"]

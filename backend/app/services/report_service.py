@@ -107,6 +107,10 @@ def generate_student_report_card(student_data: Dict, transcript: Dict, predictio
     story.append(Paragraph("📚 ACADEMIC PERFORMANCE RECORD", title_style))
 
     semesters = transcript.get('semesters', [])
+    if not semesters:
+        note = transcript.get('empty_note') or "No academic records recorded in database yet."
+        story.append(Paragraph(note, ParagraphStyle('EmptyNote', parent=styles['Normal'], fontSize=9.5, textColor=GRAY)))
+        story.append(Spacer(1, 0.3*cm))
     for sem_data in semesters:
         story.append(Paragraph(
             f"Semester {sem_data['semester']} — {sem_data.get('academic_year', '')} | "
@@ -154,8 +158,8 @@ def generate_student_report_card(student_data: Dict, transcript: Dict, predictio
         conf = float(prediction.get('confidence_score', 0)) * 100
         
         pred_data = [
-            ['Predicted GPA', f"{pred_gpa:.2f} / 10.00", 'Confidence', f"{conf:.1f}%"],
-            ['Predicted Risk', pred_risk.upper(), 'Model', 'XGBoost+LSTM Hybrid'],
+            ['Predicted GPA', f"{pred_gpa:.2f} / 10.00", 'Confidence Index', f"{conf:.1f}%"],
+            ['Predicted Risk', pred_risk.upper(), 'Model', str(prediction.get('model_version') or 'v3.0-Stacking')],
         ]
         pt = Table(pred_data, colWidths=[3.5*cm, 7*cm, 3.5*cm, 4.5*cm])
         pt.setStyle(TableStyle([

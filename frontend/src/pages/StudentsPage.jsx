@@ -1,13 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { studentsAPI } from '../services/api';
+import { studentsAPI, reportsAPI, departmentsAPI } from '../services/api';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../store/authStore';
-import {
-  loadDatasetStudents,
-  generateFallbackStudents,
-  getInitialStudent,
-  deriveRiskLevel,
-} from '../utils/studentData';
 
 const RISK_BADGE = {
   low: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
@@ -31,6 +25,12 @@ const AddStudentModal = ({ onClose, onSave }) => {
     risk_level: 'low'
   });
 
+  const [departments, setDepartments] = useState([]);
+
+  useEffect(() => {
+    departmentsAPI.list().then(r => setDepartments(Array.isArray(r.data) ? r.data : [])).catch(() => {});
+  }, []);
+
   const branches = [
     { code: 'CSE', name: 'CSE — Computer Science & Engineering' },
     { code: 'IT', name: 'IT — Information Technology' },
@@ -43,31 +43,27 @@ const AddStudentModal = ({ onClose, onSave }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const generatedId = form.student_id || `${form.department_name}${form.batch_year}${Math.floor(100 + Math.random() * 900)}`;
+    const generatedId = form.student_id || `${form.department_name}${form.batch_year}${String(Date.now()).slice(-3)}`;
     const studentEmail = form.email || `${generatedId.toLowerCase()}@sapfs.edu`;
-    const studentData = {
-      ...form,
-      id: Date.now().toString(),
-      student_id: generatedId,
-      email: studentEmail
-    };
+    const matchedDept = departments.find(d => d.code === form.department_name || d.name === form.department_name);
 
     try {
       const res = await studentsAPI.create({
+        student_id: generatedId,
         first_name: form.first_name,
         last_name: form.last_name,
         email: studentEmail,
         password: "StudentPassword123!",
-        batch_year: form.batch_year,
-        current_semester: form.current_semester
+        department_id: matchedDept?.id || undefined,
+        batch_year: Number(form.batch_year),
+        current_semester: Number(form.current_semester),
       });
-      toast.success(`Student ${studentData.first_name} added successfully!`);
-      onSave(res.data ? { ...studentData, ...res.data } : studentData);
-    } catch {
-      toast.success(`Student ${studentData.first_name} added to roster!`);
-      onSave(studentData);
+      toast.success(`Student ${form.first_name} saved to PostgreSQL!`);
+      onSave(res.data);
+      onClose();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to add student record');
     }
-    onClose();
   };
 
   return (
@@ -244,15 +240,21 @@ const EditStudentModal = ({ student, onClose, onUpdate }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      if (student.id && typeof student.id === 'string' && student.id.length > 10) {
-        await studentsAPI.update(student.id, form);
-      }
+      await studentsAPI.update(student.id, {
+        first_name: form.first_name,
+        last_name: form.last_name,
+        batch_year: Number(form.batch_year),
+        current_semester: Number(form.current_semester),
+        cgpa: Number(form.cgpa),
+        attendance_pct: Number(form.attendance_pct),
+        risk_level: form.risk_level,
+      });
+      onUpdate({ ...student, ...form });
+      toast.success(`Student ${form.first_name} updated in PostgreSQL!`);
+      onClose();
     } catch (err) {
-      console.log('Backend update notice:', err.message);
+      toast.error(err?.response?.data?.detail || 'Failed to update student record');
     }
-    onUpdate({ ...student, ...form });
-    toast.success(`Student ${form.first_name} updated successfully!`);
-    onClose();
   };
 
   return (
@@ -344,8 +346,9 @@ const EditStudentModal = ({ student, onClose, onUpdate }) => {
 
 export default function StudentsPage() {
   const { user, role } = useAuthStore();
-  const [students, setStudents] = useState(() => generateFallbackStudents(10));
-  const [loading, setLoading] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [search, setSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState('');
   const [filterDept, setFilterDept] = useState('');
@@ -353,52 +356,27 @@ export default function StudentsPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [selected, setSelected] = useState(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(200);
-  const [totalCount, setTotalCount] = useState(2000);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const PAGE_SIZE = 10;
 
   const fetchStudents = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
-      const res = await studentsAPI.list({ page, page_size: PAGE_SIZE, search, risk_level: filterRisk || undefined });
-      if (res.data && res.data.items && res.data.items.length > 0) {
-        setStudents(res.data.items);
-        setTotalPages(res.data.pages || 1);
-        setTotalCount(res.data.total || 0);
-        setLoading(false);
-        return;
-      }
-    } catch { /* fall through to CSV */ }
-
-    // API unavailable — use real CSV dataset with client-side filter + pagination
-    const all = await loadDatasetStudents();
-    let pool = all.length > 0 ? all : generateFallbackStudents(50);
-
-    if (search) {
-      const q = search.toLowerCase();
-      pool = pool.filter(s =>
-        `${s.first_name} ${s.last_name} ${s.student_id} ${s.id}`.toLowerCase().includes(q)
-      );
+      const res = await studentsAPI.list({ page, page_size: PAGE_SIZE, search: search || undefined, risk_level: filterRisk || undefined });
+      const items = res.data?.items || (Array.isArray(res.data) ? res.data : []);
+      setStudents(items);
+      setTotalPages(res.data?.pages || 1);
+      setTotalCount(res.data?.total ?? items.length);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.detail || 'Unable to load students from PostgreSQL.');
+      setStudents([]);
+      setTotalPages(1);
+      setTotalCount(0);
+    } finally {
+      setLoading(false);
     }
-    if (filterRisk) {
-      pool = pool.filter(s => s.risk_level === filterRisk);
-    }
-    if (filterDept) {
-      pool = pool.filter(s => (s.department_name || s.dept) === filterDept);
-    }
-    if (role === 'faculty') {
-      const facultyDept = user?.department || 'CSE';
-      pool = pool.filter(s => (s.department_name || s.department_id || s.dept) === facultyDept);
-    }
-
-    const total = pool.length;
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const safePage = Math.min(page, pages);
-    const start = (safePage - 1) * PAGE_SIZE;
-    setStudents(pool.slice(start, start + PAGE_SIZE));
-    setTotalPages(pages);
-    setTotalCount(total);
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -406,58 +384,31 @@ export default function StudentsPage() {
   }, [page, search, filterRisk, filterDept, role]);
 
   const handleExportCSV = async () => {
-    toast.loading('Preparing CSV export...', { id: 'export-csv' });
-    const all = await loadDatasetStudents();
-    let pool = all.length > 0 ? all : students;
-    if (search) {
-      const q = search.toLowerCase();
-      pool = pool.filter(s =>
-        `${s.first_name} ${s.last_name} ${s.student_id} ${s.id}`.toLowerCase().includes(q)
-      );
+    try {
+      const res = await reportsAPI.exportCohortCsv();
+      const url = window.URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'sapfs_cohort_roster.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Exported PostgreSQL student cohort CSV!');
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'CSV export failed');
     }
-    if (filterRisk) {
-      pool = pool.filter(s => s.risk_level === filterRisk);
-    }
-    if (filterDept) {
-      pool = pool.filter(s => (s.department_name || s.dept) === filterDept);
-    }
-
-    const headers = ["Student_ID", "First_Name", "Last_Name", "Gender", "Department", "Prior_GPA", "Attendance_Rate", "LMS_Logins", "Study_Hours", "Assignment_Submission_Rate", "Engagement_Score", "Performance", "Risk_Level"];
-    const rows = pool.map(s => [
-      s.student_id,
-      s.first_name,
-      s.last_name,
-      s.gender || 'Female',
-      s.department_name || s.dept || 'CSE',
-      s.cgpa,
-      s.attendance_pct,
-      s.lms_logins || 150,
-      s.study_hours || 20,
-      s.assignment_submission_rate || 80,
-      s.engagement_score || 50,
-      s.final_academic_performance || 'Medium',
-      s.risk_level || 'low'
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `student_performance_dataset_${pool.length}_students.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success(`Exported ${pool.length} student records successfully!`, { id: 'export-csv' });
   };
 
-  const filtered = role === 'student' ? students.slice(0, 1) : students;
+  const filtered = (role === 'student' ? students.slice(0, 1) : students).filter(s =>
+    !filterDept || (s.department_name || s.department?.code) === filterDept
+  );
 
   const gpaBadge = (cgpa) => {
-    if (cgpa >= 3.5) return 'text-emerald-600 dark:text-emerald-400 font-extrabold';
-    if (cgpa >= 2.8) return 'text-blue-600 dark:text-blue-400 font-bold';
-    if (cgpa >= 2.0) return 'text-amber-600 dark:text-amber-400 font-bold';
+    const val = Number(cgpa || 0);
+    if (val >= 8.0) return 'text-emerald-600 dark:text-emerald-400 font-extrabold';
+    if (val >= 6.5) return 'text-blue-600 dark:text-blue-400 font-bold';
+    if (val >= 5.0) return 'text-amber-600 dark:text-amber-400 font-bold';
     return 'text-red-600 dark:text-red-400 font-bold';
   };
 
@@ -469,25 +420,28 @@ export default function StudentsPage() {
   };
 
   if (role === 'student') {
-    const student = students[0] || getInitialStudent();
+    const student = students[0] || user;
+    if (!student) {
+      return <div className="p-8 text-center text-sm text-slate-400">Student profile not found in database.</div>;
+    }
     return (
       <div className="space-y-6 animate-fade-in">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">My Academic Profile</h1>
-          <p className="text-slate-500 text-sm mt-1">Student ID: {student.student_id} • {student.department_name} Department</p>
+          <p className="text-slate-500 text-sm mt-1">Student ID: {student.student_id || 'N/A'} • {student.department_name || student.department || 'Academic Profile'}</p>
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-5 mb-6">
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-3xl font-bold">
-              {student.first_name[0]}{student.last_name[0]}
+              {(student.first_name?.[0] || 'S')}{(student.last_name?.[0] || '')}
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-800 dark:text-white">{student.first_name} {student.last_name}</h2>
-              <p className="text-sm text-slate-500">{student.student_id} • Semester {student.current_semester} • {student.department_name}</p>
+              <h2 className="text-xl font-bold text-slate-800 dark:text-white">{student.first_name || ''} {student.last_name || ''}</h2>
+              <p className="text-sm text-slate-500">{student.student_id} • Semester {student.current_semester ?? 'N/A'}</p>
               <div className="mt-2">
-                <span className={`text-xs px-3 py-1 rounded-full font-bold ${RISK_BADGE[student.risk_level]}`}>
-                  {student.risk_level.toUpperCase()} RISK STATUS
+                <span className={`text-xs px-3 py-1 rounded-full font-bold ${RISK_BADGE[student.risk_level || 'medium']}`}>
+                  {String(student.risk_level || 'medium').toUpperCase()} RISK STATUS
                 </span>
               </div>
             </div>
@@ -495,20 +449,20 @@ export default function StudentsPage() {
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl">
-              <p className="text-xs text-slate-500">Current GPA</p>
-              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">{student.cgpa}</p>
+              <p className="text-xs text-slate-500">Current CGPA</p>
+              <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">{student.cgpa != null ? Number(student.cgpa).toFixed(2) : 'N/A'}</p>
             </div>
             <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl">
               <p className="text-xs text-slate-500">Attendance Rate</p>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{student.attendance_pct}%</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{student.attendance_pct != null ? `${Number(student.attendance_pct).toFixed(1)}%` : 'N/A'}</p>
             </div>
             <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl">
-              <p className="text-xs text-slate-500">Active Backlogs</p>
-              <p className="text-2xl font-black text-slate-800 dark:text-white mt-1">0</p>
+              <p className="text-xs text-slate-500">Study Hours / Wk</p>
+              <p className="text-2xl font-black text-slate-800 dark:text-white mt-1">{student.study_hours != null ? student.study_hours : 'N/A'}</p>
             </div>
             <div className="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-xl">
-              <p className="text-xs text-slate-500">Earned Credits</p>
-              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1">110 / 160</p>
+              <p className="text-xs text-slate-500">LMS Logins</p>
+              <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1">{student.lms_logins != null ? student.lms_logins : 'N/A'}</p>
             </div>
           </div>
         </div>
@@ -518,13 +472,18 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
+      {errorMsg && (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 text-xs text-amber-800">
+          ⚠️ {errorMsg}
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">
-            {role === 'faculty' ? 'My Students & Mentees' : 'Student Management & Base Paper Dataset Directory'}
+            {role === 'faculty' ? 'My Students & Mentees' : 'Student Management (PostgreSQL Directory)'}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            Showing {filtered.length} on this page • {totalCount} total base paper dataset records (Page {page} of {totalPages})
+            Showing {filtered.length} on this page • {totalCount} total PostgreSQL records (Page {page} of {totalPages})
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -637,14 +596,12 @@ export default function StudentsPage() {
                       <button onClick={() => setSelected(s)} className="p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-900/30 text-amber-600 text-xs transition-colors" title="Edit">✏️</button>
                       <button onClick={async () => {
                         try {
-                          if (s.id && typeof s.id === 'string' && s.id.length > 10) {
-                            await studentsAPI.delete(s.id);
-                          }
+                          await studentsAPI.delete(s.id);
+                          setStudents(prev => prev.filter(st => st.id !== s.id));
+                          toast.success(`Student ${s.first_name} deleted from PostgreSQL`);
                         } catch (err) {
-                          console.log('Backend delete notice:', err.message);
+                          toast.error(err?.response?.data?.detail || 'Delete failed (authorization or DB constraint)');
                         }
-                        setStudents(prev => prev.filter(st => st.id !== s.id));
-                        toast.success(`Student ${s.first_name} deleted`);
                       }} className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/30 text-red-600 text-xs transition-colors" title="Delete">🗑️</button>
                     </div>
                   </td>

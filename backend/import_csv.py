@@ -4,11 +4,22 @@ import sys
 import uuid
 import psycopg2
 
+from dotenv import load_dotenv
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+
+DB_URL = os.getenv('DATABASE_SYNC_URL')
 DB_NAME = os.getenv('DB_NAME', 'sapfs_db')
 DB_USER = os.getenv('DB_USER', 'postgres')
-DB_PASS = os.getenv('DB_PASS', 'Rahul@8296')
+DB_PASS = os.getenv('DB_PASS')
 DB_HOST = os.getenv('DB_HOST', 'localhost')
 DB_PORT = os.getenv('DB_PORT', '5432')
+
+def _connect():
+    if DB_URL:
+        return psycopg2.connect(DB_URL.replace('+psycopg2', ''))
+    if not DB_PASS:
+        raise RuntimeError("Set DATABASE_SYNC_URL or DB_PASS in environment / .env")
+    return psycopg2.connect(dbname=DB_NAME, user=DB_USER, password=DB_PASS, host=DB_HOST, port=DB_PORT)
 
 def get_risk_level(cgpa, attendance_pct, backlogs):
     if backlogs > 2 or cgpa < 5.5 or attendance_pct < 60:
@@ -24,7 +35,7 @@ def import_csv(csv_filepath):
         print(f"Error: CSV file not found at {csv_filepath}")
         return
 
-    conn = psycopg2.connect(dbname=DB_NAME, user=DB_USER, password=DB_PASS, host=DB_HOST, port=DB_PORT)
+    conn = _connect()
     conn.autocommit = True
     cur = conn.cursor()
 
@@ -78,7 +89,7 @@ def import_csv(csv_filepath):
         print(f"Error: CSV file not found at {csv_filepath}")
         return
 
-    conn = psycopg2.connect(dbname=DB_NAME, user=DB_USER, password=DB_PASS, host=DB_HOST, port=DB_PORT)
+    conn = _connect()
     conn.autocommit = True
     cur = conn.cursor()
 

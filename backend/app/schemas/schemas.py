@@ -1,5 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field, validator
-from typing import Optional, List, Any, Dict
+from pydantic import BaseModel, EmailStr, Field, validator, model_validator
+from typing import Optional, List, Any, Dict, Literal
 from datetime import datetime, date
 from uuid import UUID
 from enum import Enum
@@ -84,8 +84,8 @@ class StudentBase(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     department_id: Optional[UUID] = None
-    batch_year: int
-    current_semester: int = 1
+    batch_year: int = Field(..., ge=1990, le=2100)
+    current_semester: int = Field(1, ge=1, le=12)
     guardian_name: Optional[str] = None
     guardian_phone: Optional[str] = None
 
@@ -98,7 +98,7 @@ class StudentUpdate(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
-    current_semester: Optional[int] = None
+    current_semester: Optional[int] = Field(None, ge=1, le=12)
     risk_level: Optional[RiskLevel] = None
 
 class StudentResponse(StudentBase):
@@ -162,10 +162,10 @@ class CourseBase(BaseModel):
     course_code: str
     name: str
     description: Optional[str] = None
-    credits: int = 3
+    credits: int = Field(3, ge=1, le=10)
     department_id: Optional[UUID] = None
     faculty_id: Optional[UUID] = None
-    semester: int
+    semester: int = Field(..., ge=1, le=12)
     is_elective: bool = False
 
 class CourseCreate(CourseBase):
@@ -183,14 +183,28 @@ class AcademicRecordBase(BaseModel):
     student_id: UUID
     course_id: UUID
     academic_year: str
-    semester_number: int
-    internal_marks: float = 0
-    external_marks: float = 0
-    max_marks: float = 100
+    semester_number: int = Field(..., ge=1, le=12)
+    internal_marks: float = Field(0, ge=0.0, le=500.0)
+    external_marks: float = Field(0, ge=0.0, le=500.0)
+    max_marks: float = Field(100, gt=0.0, le=1000.0)
     remarks: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _check_total_le_max(self):
+        if (self.internal_marks + self.external_marks) > self.max_marks:
+            raise ValueError(
+                f"Total marks ({self.internal_marks + self.external_marks}) cannot exceed max_marks ({self.max_marks})"
+            )
+        return self
 
 class AcademicRecordCreate(AcademicRecordBase):
     pass
+
+class AcademicRecordUpdate(BaseModel):
+    internal_marks: Optional[float] = Field(None, ge=0.0, le=500.0)
+    external_marks: Optional[float] = Field(None, ge=0.0, le=500.0)
+    max_marks: Optional[float] = Field(None, gt=0.0, le=1000.0)
+    remarks: Optional[str] = Field(None, max_length=500)
 
 class AcademicRecordResponse(AcademicRecordBase):
     id: UUID
@@ -256,7 +270,7 @@ class SubmissionCreate(BaseModel):
     submission_url: Optional[str] = None
 
 class SubmissionGrade(BaseModel):
-    marks_obtained: float
+    marks_obtained: float = Field(..., ge=0.0, le=1000.0)
     feedback: Optional[str] = None
 
 # ---- Prediction ----
@@ -264,13 +278,17 @@ class PredictionRequest(BaseModel):
     student_id: UUID
     prediction_type: str = "comprehensive"
     semester_number: Optional[int] = None
+    gpa_scale: Optional[Literal["4.0", "10.0"]] = None
 
 class ScenarioSimulationRequest(BaseModel):
     student_id: Optional[str] = None
-    current_gpa: float = 7.5
-    target_attendance: float = 85.0
-    target_assignment_rate: float = 0.90
-    target_backlogs: int = 0
+    gpa_scale: Optional[Literal["4.0", "10.0"]] = None
+    current_gpa: float = Field(7.5, ge=0.0, le=10.0)
+    target_attendance: float = Field(85.0, ge=0.0, le=100.0)
+    target_assignment_rate: float = Field(0.90, ge=0.0, le=1.0)
+    target_backlogs: int = Field(0, ge=0, le=20)
+    study_hours_per_week: float = Field(18.0, ge=0.0, le=80.0)
+    lms_login_frequency: int = Field(15, ge=0, le=200)
 
 class PredictionResponse(BaseModel):
     id: UUID

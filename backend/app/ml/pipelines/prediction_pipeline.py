@@ -81,19 +81,25 @@ class PredictionPipeline:
     
     def _engineer_features(self, ts_data: List[Dict], student_features: Dict) -> Dict:
         """Feature engineering mapping to student_performance_dataset.csv schema"""
-        age = int(student_features.get("Age") or student_features.get("age") or 20)
-        gender_str = str(student_features.get("Gender") or student_features.get("gender") or "Female")
+        def _pick(keys, default):
+            for k in keys:
+                if k in student_features and student_features[k] is not None:
+                    return student_features[k]
+            return default
+
+        age = int(_pick(["Age", "age"], 20))
+        gender_str = str(_pick(["Gender", "gender"], "Female"))
         gender_num = 1 if gender_str.lower() in ["male", "m", "1"] else 0
-        
-        att = float(student_features.get("Attendance_Rate") or student_features.get("attendance_pct") or student_features.get("attendance") or 85.0)
-        prior_gpa = float(student_features.get("Prior_GPA") or student_features.get("cgpa") or student_features.get("gpa") or 3.2)
-        lms = float(student_features.get("LMS_Logins") or student_features.get("lms_logins") or 180)
-        study_hrs = float(student_features.get("Study_Hours_Per_Week") or student_features.get("study_hours") or 20.0)
-        assign_rate = float(student_features.get("Assignment_Submission_Rate") or student_features.get("assignment_rate") or 85.0)
+
+        att = float(_pick(["Attendance_Rate", "attendance_pct", "attendance"], 85.0))
+        prior_gpa = float(_pick(["Prior_GPA", "cgpa", "gpa"], 3.2))
+        lms = float(_pick(["LMS_Logins", "lms_logins"], 180))
+        study_hrs = float(_pick(["Study_Hours_Per_Week", "study_hours"], 20.0))
+        assign_rate = float(_pick(["Assignment_Submission_Rate", "assignment_rate"], 85.0))
         if assign_rate <= 1.0:
             assign_rate = assign_rate * 100.0
-            
-        eng_score = float(student_features.get("Engagement_Score") or student_features.get("engagement_score") or 60.0)
+
+        eng_score = float(_pick(["Engagement_Score", "engagement_score"], 60.0))
         
         if ts_data and len(ts_data) > 0:
             df = pd.DataFrame(ts_data)

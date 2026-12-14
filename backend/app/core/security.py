@@ -1,9 +1,45 @@
+from collections import defaultdict, deque
 from datetime import datetime, timedelta
-from typing import Optional, Union
+import threading
+import time
+from typing import Deque, Dict, Optional, Union
 from jose import JWTError, jwt
 from fastapi import HTTPException, status
 import bcrypt
 from app.core.config import settings
+
+_RATE_LOCK = threading.Lock()
+_LOGIN_ATTEMPTS: Dict[str, Deque[float]] = defaultdict(deque)
+
+
+def check_login_rate_limit(identifier: str, client_ip: str = "unknown") -> None:
+    """Sliding-window rate limiter on login attempts per IP and target identifier."""
+    if not settings.RATE_LIMIT_ENABLED:
+        return
+    now = time.monotonic()
+    window = settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
+    limit = settings.LOGIN_RATE_LIMIT_ATTEMPTS
+    keys = [f"ip:{client_ip}", f"id:{identifier.lower().strip()}"]
+    with _RATE_LOCK:
+        for k in keys:
+            q = _LOGIN_ATTEMPTS[k]
+            while q and (now - q[0]) > window:
+                q.popleft()
+            if len(q) >= limit:
+                retry_after = max(1, int(window - (now - q[0])))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many login attempts. Please try again later.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+        for k in keys:
+            _LOGIN_ATTEMPTS[k].append(now)
+
+
+def reset_rate_limit_store() -> None:
+    """Clear in-memory rate limit buckets (intended for isolated test cleanup)."""
+    with _RATE_LOCK:
+        _LOGIN_ATTEMPTS.clear()
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     try:

@@ -5,8 +5,15 @@ from typing import Optional, List
 from uuid import UUID
 from app.db.database import get_db
 from app.models.models import AcademicRecord, Student, Course, Faculty
-from app.schemas.schemas import AcademicRecordCreate, AcademicRecordResponse
-from app.core.dependencies import get_current_user, require_faculty_or_admin
+from app.schemas.schemas import AcademicRecordCreate, AcademicRecordUpdate, AcademicRecordResponse
+from app.core.dependencies import (
+    get_current_user,
+    require_faculty_or_admin,
+    ensure_student_access,
+    get_student_for_user,
+    is_student_user,
+)
+from app.core.cache import invalidate_dashboard_cache
 
 router = APIRouter(prefix="/academic-records", tags=["Academic Records"])
 
@@ -31,7 +38,14 @@ async def list_academic_records(
     current_user = Depends(get_current_user)
 ):
     query = select(AcademicRecord)
-    if student_id:
+    if is_student_user(current_user):
+        own_stu = await get_student_for_user(current_user, db)
+        if not own_stu:
+            return []
+        if student_id and student_id != own_stu.id:
+            raise HTTPException(status_code=403, detail="Not authorized to access another student's academic records")
+        query = query.where(AcademicRecord.student_id == own_stu.id)
+    elif student_id:
         query = query.where(AcademicRecord.student_id == student_id)
     if semester_number:
         query = query.where(AcademicRecord.semester_number == semester_number)
@@ -46,10 +60,18 @@ async def create_academic_record(
     db: AsyncSession = Depends(get_db),
     current_user = Depends(require_faculty_or_admin)
 ):
-    total = data.internal_marks + data.external_marks
-    grade, grade_points, is_passed = calculate_grade(total, data.max_marks)
-    
+    from sqlalchemy.exc import IntegrityError
+    student = await db.get(Student, data.student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
     course = await db.get(Course, data.course_id)
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    total = data.internal_marks + data.external_marks
+    if total > data.max_marks:
+        raise HTTPException(status_code=422, detail=f"Total marks ({total}) cannot exceed max_marks ({data.max_marks})")
+    grade, grade_points, is_passed = calculate_grade(total, data.max_marks)
     credits_earned = course.credits if is_passed else 0
 
     faculty_result = await db.execute(select(Faculty).where(Faculty.user_id == current_user.id))
@@ -64,42 +86,51 @@ async def create_academic_record(
         is_passed=is_passed,
         recorded_by=faculty.id if faculty else None
     )
-    db.add(record)
-    
-    # Update student CGPA
-    await _update_student_cgpa(data.student_id, db)
-    
-    await db.commit()
-    await db.refresh(record)
+    try:
+        db.add(record)
+        await db.flush()
+        await _update_student_cgpa(data.student_id, db)
+        await db.commit()
+        await db.refresh(record)
+        await invalidate_dashboard_cache(str(student.user_id) if student.user_id else None)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Duplicate or invalid academic record constraints")
     return record
 
 @router.put("/{record_id}", response_model=AcademicRecordResponse)
 async def update_academic_record(
     record_id: UUID,
-    data: dict,
+    data: AcademicRecordUpdate,
     db: AsyncSession = Depends(get_db),
     current_user = Depends(require_faculty_or_admin)
 ):
     record = await db.get(AcademicRecord, record_id)
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
-    
-    if 'internal_marks' in data or 'external_marks' in data:
-        internal = data.get('internal_marks', record.internal_marks)
-        external = data.get('external_marks', record.external_marks)
-        total = internal + external
-        grade, grade_points, is_passed = calculate_grade(total, float(record.max_marks))
-        data['total_marks'] = total
-        data['grade'] = grade
-        data['grade_points'] = grade_points
-        data['is_passed'] = is_passed
-    
-    for k, v in data.items():
+
+    updates = data.model_dump(exclude_unset=True)
+    new_max = float(updates.get("max_marks") if updates.get("max_marks") is not None else record.max_marks)
+    new_internal = float(updates.get("internal_marks") if updates.get("internal_marks") is not None else record.internal_marks)
+    new_external = float(updates.get("external_marks") if updates.get("external_marks") is not None else record.external_marks)
+    if new_internal + new_external > new_max:
+        raise HTTPException(status_code=422, detail=f"Total marks ({new_internal + new_external}) cannot exceed max_marks ({new_max})")
+
+    if any(k in updates for k in ("internal_marks", "external_marks", "max_marks")):
+        total = new_internal + new_external
+        grade, grade_points, is_passed = calculate_grade(total, new_max)
+        updates["total_marks"] = total
+        updates["grade"] = grade
+        updates["grade_points"] = grade_points
+        updates["is_passed"] = is_passed
+
+    for k, v in updates.items():
         setattr(record, k, v)
-    
+
     await _update_student_cgpa(record.student_id, db)
     await db.commit()
     await db.refresh(record)
+    await invalidate_dashboard_cache()
     return record
 
 @router.get("/student/{student_id}/transcript")
@@ -108,6 +139,7 @@ async def get_student_transcript(
     db: AsyncSession = Depends(get_db),
     current_user = Depends(get_current_user)
 ):
+    await ensure_student_access(student_id, current_user, db)
     result = await db.execute(
         select(AcademicRecord, Course.name, Course.course_code, Course.credits)
         .join(Course, AcademicRecord.course_id == Course.id)

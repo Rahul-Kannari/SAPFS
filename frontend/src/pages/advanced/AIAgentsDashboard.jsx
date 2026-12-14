@@ -1,34 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import api, { studentsAPI } from '../../services/api';
+import { useAuthStore } from '../../store/authStore';
 
 const AGENTS = [
   { id:1, name:'Feature Engineering',  file:'feature_engineering_agent.py', icon:'⚙️',  color:'bg-blue-500',    desc:'Fold-safe KNN imputation, scaling, 31-feature causal extraction', status:'ready' },
   { id:2, name:'Ensemble Prediction',  file:'ensemble_prediction_agent.py',  icon:'🤖', color:'bg-purple-500',  desc:'XGBoost + LightGBM + CatBoost + RF + BiLSTM-Attention OOF stacking', status:'ready' },
   { id:3, name:'Hyperparameter Opt.',  file:'optimization_agent.py',         icon:'🎯', color:'bg-amber-500',   desc:'Optuna 50-trial tuning for all base models', status:'ready' },
   { id:4, name:'Risk Detection',       file:'risk_warning_agent.py',          icon:'⚠️', color:'bg-red-500',     desc:'IsolationForest + XGB classifier — 4-tier risk', status:'ready' },
-  { id:5, name:'Explainability',       file:'explainability_agent.py',        icon:'🔍', color:'bg-indigo-500',  desc:'SHAP force/waterfall/importance plots', status:'ready' },
-  { id:6, name:'Recommendations',      file:'recommendation_agent.py',        icon:'💡', color:'bg-emerald-500', desc:'Rule-based personalised study plan generation', status:'ready' },
-  { id:7, name:'Forecasting',          file:'forecasting_agent.py',           icon:'📈', color:'bg-teal-500',    desc:'BiLSTM-Attention semester-wise GPA trajectory', status:'ready' },
-  { id:8, name:'Academic Advisor',     file:'advisor_agent.py',               icon:'🎓', color:'bg-rose-500',    desc:'LLM-powered conversational academic mentor', status:'ready' },
-];
-
-
-const DEMO_STUDENTS = [
-  { id:'1', name:'Ananya Gupta',  cgpa:2.45, risk:'low',      semester:6 },
-  { id:'2', name:'Rohan Kumar',   cgpa:3.12, risk:'low',      semester:6 },
-  { id:'e5555555-5555-5555-5555-555555555555', name:'Vikram Das',   cgpa:1.89, risk:'high',     semester:5 },
+  { id:5, name:'Explainability',       file:'explainability_agent.py',        icon:'🔍', color:'bg-indigo-500',  desc:'TreeSHAP + Ridge additive feature decomposition', status:'ready' },
+  { id:6, name:'Recommendations',      file:'recommendation_agent.py',        icon:'💡', color:'bg-emerald-500', desc:'Personalised study plan generation', status:'ready' },
+  { id:7, name:'Forecasting',          file:'forecasting_agent.py',           icon:'📈', color:'bg-teal-500',    desc:'Semester-wise GPA trajectory projection', status:'ready' },
+  { id:8, name:'Academic Advisor',     file:'advisor_agent.py',               icon:'🎓', color:'bg-rose-500',    desc:'Conversational academic mentor', status:'ready' },
 ];
 
 const RISK_COLORS = { safe:'#10b981', moderate:'#f59e0b', high:'#ef4444', critical:'#7c3aed', low:'#10b981', medium:'#f59e0b' };
 
 export default function AIAgentsDashboard() {
+  const { role } = useAuthStore();
   const [runningAll, setRunningAll] = useState(false);
   const [agentResults, setAgentResults] = useState(null);
-  const [studentsList, setStudentsList] = useState(DEMO_STUDENTS);
+  const [studentsList, setStudentsList] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState('');
   const [activeAgent, setActiveAgent] = useState(null);
   const [progress, setProgress] = useState(0);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   useEffect(() => {
     const fetchStudents = async () => {
@@ -40,50 +36,48 @@ export default function AIAgentsDashboard() {
             id: s.id,
             name: `${s.first_name || ''} ${s.last_name || ''}`.trim() || s.student_id,
             student_id: s.student_id,
-            cgpa: s.cgpa ? parseFloat(s.cgpa) : 7.5,
+            cgpa: s.cgpa != null ? parseFloat(s.cgpa) : null,
             risk: s.risk_level || 'medium',
             semester: s.current_semester || 5
           }));
           setStudentsList(formatted);
           setSelectedStudent(formatted[0].id);
-        } else {
-          setSelectedStudent(DEMO_STUDENTS[0].id);
         }
       } catch (err) {
-        console.error('Failed to load students for AI agents:', err);
-        setSelectedStudent(DEMO_STUDENTS[0].id);
+        setErrorMsg('Failed to load students from backend.');
       }
     };
     fetchStudents();
   }, []);
 
   const runFullPipeline = async () => {
+    if (!selectedStudent) return;
+    if (role === 'student') {
+      const msg = 'Faculty or Admin privileges are required to invoke live multi-agent pipelines.';
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
     setRunningAll(true);
     setProgress(0);
     setAgentResults(null);
+    setErrorMsg(null);
 
     try {
       for (let i = 1; i <= 8; i++) {
         setActiveAgent(i);
         setProgress(Math.round((i / 8) * 100));
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, 150));
       }
       const res = await api.post('/agents/predict-v2', {
         student_id: selectedStudent, use_ensemble: true
       });
       setAgentResults(res.data);
       toast.success('8-Agent pipeline completed successfully!');
-    } catch {
-      // Demo fallback
-      const demo = studentsList.find(s => s.id === selectedStudent) || DEMO_STUDENTS[0];
-      setAgentResults({
-        prediction: { predicted_gpa: parseFloat((demo?.cgpa + 0.2).toFixed(2)), semester_result:'Good', confidence_score:0.921 },
-        risk: { risk_level: demo?.risk || 'moderate', risk_probability:0.38, alerts:{ student:'⚠️ Focus on attendance and assignments.', faculty:'Schedule counselling session.', parent:'Monitor student progress.' } },
-        recommendations: { priority_actions:['Increase attendance above 85%','Submit all pending assignments','Attend remedial classes for weak subjects','Increase weekly study hours to 20+'], study_plan:{ weekly_study_hours:20, daily_routine:['07:00 Morning revision','09:00 Classes','16:00 Self-study','19:00 LMS / online resources'] } },
-        explanation: { positive_factors:[{feature:'CGPA',impact:'+38%'},{feature:'Attendance',impact:'+25%'}], negative_factors:[{feature:'Backlogs',impact:'-10%'},{feature:'Submission Delay',impact:'-8%'}] },
-        pipeline_summary: { total_duration_ms:2841, agents_run:8, model_version:'v2.0' }
-      });
-      toast.success('Pipeline completed (Stacking Ensemble)');
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'AI Agent pipeline execution failed.';
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally { setRunningAll(false); setActiveAgent(null); setProgress(100); }
   };
 
@@ -101,7 +95,7 @@ export default function AIAgentsDashboard() {
         <div className="flex gap-3 items-center">
           <select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)}
             className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-            {studentsList.map(s => <option key={s.id} value={s.id}>{s.name} ({s.student_id}) — CGPA {s.cgpa}</option>)}
+            {studentsList.map(s => <option key={s.id} value={s.id}>{s.name} ({s.student_id}) — CGPA {s.cgpa ?? 'N/A'}</option>)}
           </select>
           <button onClick={runFullPipeline} disabled={runningAll || !selectedStudent}
             className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold shadow-lg shadow-blue-500/30 transition-all">
@@ -111,6 +105,12 @@ export default function AIAgentsDashboard() {
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 font-medium">
+          ⚠️ {errorMsg}
+        </div>
+      )}
 
 
       {/* Pipeline progress */}
@@ -173,18 +173,25 @@ export default function AIAgentsDashboard() {
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700">
               <h3 className="font-bold text-slate-800 dark:text-white mb-4 text-sm">🤖 Ensemble Prediction</h3>
               <div className="text-center py-4">
-                <p className="text-5xl font-black text-blue-600">{r.prediction?.predicted_gpa}</p>
-                <p className="text-xs text-slate-400 mt-1">Predicted GPA</p>
+                <p className="text-5xl font-black text-blue-600">{r.prediction?.predicted_gpa != null ? Number(r.prediction.predicted_gpa).toFixed(2) : 'N/A'}</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Predicted Future SGPA (10.0 Scale{r.prediction?.predicted_gpa_4pt != null ? ` · ${Number(r.prediction.predicted_gpa_4pt).toFixed(2)} / 4.0` : ''})
+                </p>
+                {Array.isArray(r.prediction?.interval_90) && r.prediction.interval_90.length === 2 && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    90% Conformal PI: [{Number(r.prediction.interval_90[0]).toFixed(2)}, {Number(r.prediction.interval_90[1]).toFixed(2)}]
+                  </p>
+                )}
                 <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mt-2">{r.prediction?.semester_result}</p>
                 <div className="mt-4 flex justify-center">
                   <div className="relative w-20 h-20">
                     <svg viewBox="0 0 36 36" className="w-20 h-20 -rotate-90">
                       <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#e2e8f0" strokeWidth="3"/>
                       <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#3b82f6" strokeWidth="3"
-                        strokeDasharray={`${((r.prediction?.confidence_score||0.9)*100).toFixed(0)}, 100`} strokeLinecap="round"/>
+                        strokeDasharray={`${r.prediction?.confidence_score != null ? (r.prediction.confidence_score * 100).toFixed(0) : 0}, 100`} strokeLinecap="round"/>
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <p className="text-sm font-black text-slate-800 dark:text-white">{((r.prediction?.confidence_score||0.9)*100).toFixed(1)}%</p>
+                      <p className="text-sm font-black text-slate-800 dark:text-white">{r.prediction?.confidence_score != null ? `${(r.prediction.confidence_score * 100).toFixed(1)}%` : 'N/A'}</p>
                       <p className="text-xs text-slate-400">conf</p>
                     </div>
                   </div>
@@ -199,8 +206,10 @@ export default function AIAgentsDashboard() {
                 <div className="inline-block px-5 py-2 rounded-full text-sm font-black text-white" style={{background:riskColor}}>
                   {(r.risk?.risk_level||'moderate').toUpperCase()} RISK
                 </div>
-                <p className="text-2xl font-black mt-2" style={{color:riskColor}}>{((r.risk?.risk_probability||0.38)*100).toFixed(1)}%</p>
-                <p className="text-xs text-slate-400">Risk Probability</p>
+                <p className="text-2xl font-black mt-2" style={{color:riskColor}}>
+                  {r.risk?.risk_probability != null ? `${(r.risk.risk_probability * 100).toFixed(1)}%` : 'N/A'}
+                </p>
+                <p className="text-xs text-slate-400">Calibrated Risk Probability</p>
               </div>
               <div className="space-y-2">
                 {Object.entries(r.risk?.alerts||{}).map(([type, msg]) => (

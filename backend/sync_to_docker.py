@@ -1,10 +1,23 @@
+import os
 import psycopg2
 import subprocess
 import json
 import uuid
+from dotenv import load_dotenv
 
-# Connect to Local Windows PostgreSQL (where 203 students exist)
-conn_local = psycopg2.connect(dbname='sapfs_db', user='postgres', password='Rahul@8296', host='localhost')
+load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
+db_url = os.getenv("DATABASE_SYNC_URL")
+if db_url:
+    conn_local = psycopg2.connect(db_url.replace("+psycopg2", ""))
+elif os.getenv("DB_PASS"):
+    conn_local = psycopg2.connect(
+        dbname=os.getenv("DB_NAME", "sapfs_db"),
+        user=os.getenv("DB_USER", "postgres"),
+        password=os.environ["DB_PASS"],
+        host=os.getenv("DB_HOST", "localhost"),
+    )
+else:
+    raise RuntimeError("Set DATABASE_SYNC_URL or DB_PASS in environment / .env")
 cur_local = conn_local.cursor()
 
 cur_local.execute("SELECT id, user_id, student_id, first_name, last_name, department_id, batch_year, current_semester, cgpa, risk_level, gender FROM students;")

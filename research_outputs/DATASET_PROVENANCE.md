@@ -56,3 +56,15 @@
 - **Repository URL:** `https://archive.ics.uci.edu/dataset/320/student+performance` (UCI #320, CC BY 4.0)
 - **Files:** `student-mat.csv` (`395` students, `33` attributes, `0` missing, `G3` mean `10.42 ± 4.58`, pass rate `67.1%`) and `student-por.csv` (`649` students, `33` attributes, `0` missing, `G3` mean `11.91 ± 3.23`, pass rate `84.6%`).
 - **Task Adaptation:** Reported separately on the native `0–20` Portuguese grading scale (`At-risk: G3 < 10`) under two explicit settings: (i) Sequential (`G1, G2 + behavioral/school -> G3`) and (ii) Early-Warning (without `G1, G2`).
+
+---
+
+## 4. Complete Lineage Trace, Entity Counts & Backend Feature Compatibility
+
+1. **Entity Granularity Distinction:**
+   - **Unique Students vs. Records vs. Transitions:** `student_performance_dataset.csv` has **`2,000` unique students / `2,000` single-snapshot rows** (`sapfs_db`: `2,002` `students` rows and `2,000` `student_performance_timeseries` rows). `SAPFS-Longitudinal-v3` simulates **`2,000` unique students** across `8` semesters = `16,000` semester rows -> **`14,000` causal transitions** (`9,793` train / `2,100` calibration / `2,107` test transitions spanning **`301` unique test students**). `OULAD (UCI #349)` spans **`28,785` unique students** across **`32,593` student-module enrollments** (`N_test = 4,838` Week 8 student-disjoint; `N_test = 17,102` `2013->2014` chronological shift).
+2. **Backend-to-v3 Operational Bridge (`backend/app/api/v2/endpoints/agents.py::prepare_student_orchestrator_inputs`):**
+   - Resolves the grading scale discrepancy where `import_csv.py` imported `student_performance_dataset.csv`'s `Prior_GPA` (`1.0–4.0`) verbatim into `students.cgpa` (`4.0`-scale rows identified via `final_academic_performance IS NOT NULL`) while v3 models expect `0–10` SGPA (`x 2.5` normalized explicitly with `input_gpa_scale="4.0"` + `predicted_gpa_4pt` surfaced).
+   - Converts imported cumulative `LMS_Logins` (`5–299`, mean `151.3`) cleanly to weekly `lms_login_frequency` (`lms / 12.0`, domain `[0, 35]`), prevents `+40 sigma` Z-score saturation, merges optional DB `StudentAcademicFeatures`/`Behavioral`/`Engagement` rows, and relies on persisted `fe_pipeline_v3.pkl` (`KNNImputer` + `StandardScaler`) in exact canonical 31-feature order.
+3. **Readiness Separation Constraint:**
+   - Intentionally keeping `~2,000` base-paper records in `sapfs_db` without inflating fake rows preserves dataset integrity. Outcomes on these `2,000` DB records verify **genuine trained-model inference wiring**, whereas predictive accuracy relies on `SAPFS-Longitudinal-v3`, `OULAD`, and `UCI` benchmarks until real multi-semester institutional outcomes are collected.

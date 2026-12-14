@@ -16,42 +16,53 @@
 
 ## 🚀 Quick Start
 
-### Option 1: Docker (Recommended)
+### Option 1: Docker (Self-Contained Compose Stack)
 ```bash
-# Clone / navigate to project
+# Navigate to Docker deployment directory
 cd deployment/docker
 
-# Start all services
-docker-compose up -d
+# Configure required secrets (never commit .env!)
+cp .env.example .env
 
-# App runs at:
-# Frontend: http://localhost:3000
-# API Docs: http://localhost:8000/api/docs
-# Database: localhost:5432
+# Build self-contained images, run Alembic schema migration (`migrate` service), and start stack
+docker compose up -d --build
+
+# Optional: load demo starter accounts on an empty fresh database (safe/idempotent, skipped if non-empty)
+docker compose --profile seed run --rm seed
+
+# App runs at (HTTP ingress via Nginx reverse proxy; PostgreSQL & Redis stay internal):
+# Application (SPA + API proxy): http://localhost
+# Direct Backend API & Docs:       http://127.0.0.1:8000/api/docs
 ```
 
 ### Option 2: Local Development
 
-**Backend (Python 3.12 required):**
+**Backend (Python 3.12 locally / 3.11 in Docker & CI):**
 ```bash
 cd backend
 py -3.12 -m venv venv
 .\venv\Scripts\activate          # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
 
-# Create .env file from template and configure DATABASE_URL
+# Create .env file from template and configure DATABASE_URL, DATABASE_SYNC_URL, REDIS_URL, SECRET_KEY, JWT_SECRET_KEY
 cp .env.example .env
 
-# Run migrations
-psql -U sapfs_user -d sapfs_db -f ../database/migrations/001_initial_schema.sql
-psql -U sapfs_user -d sapfs_db -f ../database/migrations/v2/002_advanced_features.sql
-psql -U sapfs_user -d sapfs_db -f ../database/seeds/001_seed_data.sql
+# Initialize a fresh database cleanly via Alembic (applies all 22 tables + 2 views)
+alembic upgrade head
 
-# Start backend
+# Optional idempotent demo seed (skips cleanly if users/students already exist)
+python -m app.db.seed_loader
+
+# NOTE FOR EXISTING UN-STAMPED DATABASES:
+# If a pre-existing database lacks `alembic_version`, `alembic upgrade head` aborts safely.
+# Verify schema parity and take a pg_dump backup first, then manually run:
+#   alembic stamp 0001_baseline_schema
+
+# Start backend (conservative 1-worker ML inference default)
 .\venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# Run backend & data-leakage test suite
-.\venv\Scripts\pytest.exe -v
+# Run full backend security, DB, migration, prediction & data-leakage test suite
+.\venv\Scripts\python.exe -m pytest tests/ -v --tb=short
 ```
 
 **Frontend:**
@@ -236,15 +247,32 @@ The system utilizes an **8-Agent Hybrid Stacking Ensemble Architecture** tuned v
 
 ---
 
-## 🔑 Demo Credentials
+## 📊 Dataset Strategy, Provenance & Constraints
 
-| Role | Email | Password | Student Details (from Dataset) |
-| :--- | :--- | :--- | :--- |
-| **Admin** | `admin@sapfs.edu` | `Admin@123` | Institutional Administrator |
-| **Faculty** | `dr.sharma@sapfs.edu` | `Faculty@123` | Dr. Sharma (CSE Faculty Advisor) |
-| **Student (Primary)** | `ananya.gupta@student.sapfs.edu` | `Student@123` | **Student ID: 1 (Ananya Gupta)** · CGPA: 2.45 · Att: 91.3% |
-| **Student (Alt 1)** | `rohan.kumar@student.sapfs.edu` | `Student@123` | **Student ID: 2 (Rohan Kumar)** · CGPA: 3.03 · Att: 96.2% |
-| **Student (Alt 2)** | `aditya.chowdhury@student.sapfs.edu` | `Student@123` | **Student ID: 4 (Aditya Chowdhury)** · CGPA: 1.15 · Att: 51.7% |
+Because large-scale proprietary university student transcripts cannot be collected publicly for an undergraduate project, **SAPFS intentionally separates operational backend storage, longitudinal benchmark modeling, and real-world external generalization** without artificially inflating database rows or fabricating institutional accuracy claims:
+
+| Layer / Dataset | Source & Origin | Real / Synthetic / Derived | Unique Students vs. Records / Transitions | Scale & Operational Role |
+|---|---|---|---|---|
+| **Base Paper Operational CSV** (`student_performance_dataset.csv`) | Public Kaggle (`freshersstaff`, CC0) | **Synthetic (Base Paper Ref)** | **`2,000`** unique students (`2,000` snapshot rows, `10` cols) | Imported directly into PostgreSQL (`sapfs_db`: `2,002` `students`, `2,000` `student_performance_timeseries` rows) to power realistic full-stack CRUD & live multi-role UI without artificial row inflation. Empirically verified null predictive signal (`max |r| = 0.0108`). |
+| **Operational Compatibility Adapter** (`agents.py::prepare_student_orchestrator_inputs`) | Transformed runtime adapter | **Derived Transformation** | Maps each DB student cleanly to `31`-feature v3 schema | Explicitly converts base-paper `4.0` `Prior_GPA` (`x 2.5 -> 10.0`) when `final_academic_performance` provenance is present (preserving strict `10.0` default for institutional records) and normalizes cumulative `LMS_Logins (5–299)` into weekly login frequency (`lms / 12`). |
+| **Longitudinal Training & Eval Benchmark** (`SAPFS-Longitudinal-v3`) | `ml_service/data_generator.py` (`seed=42`) | **Synthetic Longitudinal AR(1) + Shocks** | **`2,000`** unique students x `8` sem = `16,000` rows -> **`14,000`** causal `t->t+1` transitions (`9,793` train / `2,100` cal / `2,107` test across **`301`** unique test students) | Feeds genuine leak-free v3 Hybrid Ensemble (`Stacking-5` / `HAUS`), Conformal 90% PI, and TreeSHAP inference (`0–10` SGPA scale). Evaluated strictly student-disjoint (`0` overlapping `student_id`s). |
+| **External Real-World Benchmarks (`OULAD` & `UCI`)** | UCI #349 (`OULAD`) & UCI #320 (`student-mat/por`) | **Real-World Public Empirical** | OULAD: **`28,785`** unique students / `32,593` module enrollments; UCI Math/Por: **`395`** / **`649`** | Independently validates temporal generalization (`OULAD` chronological `2013->2014` `ROC-AUC = 0.8769`, student-disjoint `0.8864`) and small-cohort tabular transfer (`UCI Math R² = 0.8878`). |
+| **Legacy Quarantined Files** (`ml_training/data/sample_dataset.csv`, v1 weights) | Pre-existing legacy artifacts | **Synthetic Legacy (Deprecated)** | `200` students / `1,600` rows | Preserved untouched on disk for audit traceability; excluded from all operational predictions and benchmarks. |
+
+### Release Limitations, Scope & Operational Disclosures
+- **Synthetic Primary Research Cohort:** Primary V3 forecasting and calibration benchmarks (`SAPFS-Longitudinal-v3`) are synthetic; they establish internal methodological validity and are not live institutional deployment accuracy.
+- **Separate External Validation:** Real-world `OULAD` and `UCI` benchmarks are independent external experiments under their respective grading schemas and observation cutoffs, not direct validation of the synthetic operational cohort.
+- **Deprecated Legacy V1 Metrics:** Historical V1 metrics (`ml_training/train_models.py`, `backend/ml_models/model_metrics.json`) trained on the uncorrelated Kaggle `student_performance_dataset.csv` are retained strictly for archive reproducibility; `/api/v1/predictions/retrain` returns HTTP `410` Gone.
+- **Isolated Demo Accounts Only:** Starter accounts in [`database/seeds/001_seed_data.sql`](database/seeds/001_seed_data.sql) are strictly for isolated local demonstrations and CI smoke tests (`python -m app.db.seed_loader`); never expose seeded demo passwords on public or production instances.
+- **Credential Rotation Requirement:** Historically exposed development database credentials in pre-audit Git commits require full rotation (`POSTGRES_PASSWORD` / active DB role password, `SECRET_KEY`, and `JWT_SECRET_KEY`) before any shared or institutional deployment.
+- **Container & Remote CI Verification:** Docker Compose static configuration passes locally, while live container builds/runtime checks and the updated GitHub Actions workflow remain unverified until executed on an active Docker host / CI runner.
+- **Local Secret-Scanning Scope:** Automated scanners (`gitleaks`, `trufflehog`, `detect-secrets`) were unavailable in the local audit environment; repository hygiene was verified via manual/scripted inspection prior to release staging.
+
+---
+
+## 🔑 Isolated Demo Accounts (`001_seed_data.sql`)
+
+Starter accounts (`Admin`, `Faculty`, and sample `Student` profiles) are defined in [`database/seeds/001_seed_data.sql`](database/seeds/001_seed_data.sql) exclusively for **isolated local demonstrations and automated testing**. Load them only into disposable/local databases via `python -m app.db.seed_loader`, and configure strong environment credentials before deploying anywhere beyond localhost.
 
 ---
 

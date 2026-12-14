@@ -75,3 +75,17 @@ tmp/
 
 # Generated research evidence archive
 /SAPFS_FINAL_RESEARCH_EVIDENCE.zip
+
+# Private local audit & presentation evidence (preserved locally, excluded from publication)
+/PROJECT_AUDIT/
+/PRESENTATION_READINESS/
+
+# Retired generated route/API dumps & ad-hoc scripts
+/backend-route-definitions.txt
+/frontend-api-calls.txt
+/frontend-api-usage.txt
+/openapi-response.json
+/registered-api-routes.txt
+/backend/check_api.py
+/backend/test_ep.py
+/backend/test_full_audit.py

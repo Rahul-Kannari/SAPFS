@@ -247,7 +247,7 @@ class ForecastingAgent:
             "final_predicted_gpa": last_forecast.get("predicted_sgpa"),
             "forecast_confidence": last_forecast.get("confidence"),
             "semesters_ahead": len(forecast_pts),
-            "model_used": "BiLSTM-Attention" if self.is_trained else "Rule-Based Trend",
+            "model_used": "Causal Trend Extrapolation (rule_based_forecast)",
         }
 
     def load(self, model_path: Optional[str] = None):
