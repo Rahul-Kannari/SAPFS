@@ -111,10 +111,20 @@ jobs:
             postgres:16-alpine
           docker run -d --name sapfs_ci_redis --network sapfs_ci_net redis:7-alpine
 
+          pg_ready=false
           for i in $(seq 1 30); do
-            if docker exec sapfs_ci_pg pg_isready -U sapfs_ci -d sapfs_ci_db >/dev/null 2>&1; then break; fi
+            if docker exec sapfs_ci_pg pg_isready -U sapfs_ci -d sapfs_ci_db >/dev/null 2>&1; then
+              pg_ready=true
+              break
+            fi
             sleep 2
           done
+          if [ "$pg_ready" != "true" ]; then
+            echo "Timed out waiting for PostgreSQL container 'sapfs_ci_pg'."
+            docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}" || true
+            docker logs --tail 50 sapfs_ci_pg 2>&1 || true
+            exit 1
+          fi
 
           docker run --rm --network sapfs_ci_net \
             -e POSTGRES_HOST=sapfs_ci_pg -e POSTGRES_PORT=5432 \
@@ -129,7 +139,50 @@ jobs:
             -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
             sapfs-backend:ci python -m app.db.seed_loader
 
-          docker run -d --name sapfs_ci_be --network sapfs_ci_net -p 127.0.0.1:8000:8000 \
+          diagnose_failure() {
+            local name="$1"
+            local url="${2:-}"
+            echo "::error::Container '${name}' failed readiness or smoke verification."
+            docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}" || true
+            docker inspect -f 'state_running={{.State.Running}} status={{.State.Status}} exit_code={{.State.ExitCode}} oom={{.State.OOMKilled}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$name" || true
+            if [ -n "$url" ]; then
+              local code
+              code=$(curl -sS --max-time 5 -o /tmp/sapfs_diag_body.txt -w "%{http_code}" "$url" 2>&1 || true)
+              echo "Diagnostic HTTP probe ${url}: ${code}"
+              head -c 500 /tmp/sapfs_diag_body.txt 2>/dev/null || true
+              echo ""
+              rm -f /tmp/sapfs_diag_body.txt
+            fi
+            docker logs --tail 80 "$name" 2>&1 || true
+          }
+
+          wait_for_http() {
+            local name="$1"
+            local url="$2"
+            local pattern="$3"
+            local max_attempts="$4"
+            local interval="$5"
+            local i running body
+            for i in $(seq 1 "$max_attempts"); do
+              running=$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo "false")
+              if [ "$running" != "true" ]; then
+                echo "Container '${name}' exited prematurely on readiness check ${i}/${max_attempts}."
+                diagnose_failure "$name" "$url"
+                return 1
+              fi
+              if body=$(curl -fsS --max-time 5 "$url" 2>/dev/null) && printf '%s' "$body" | grep -Eiq "$pattern"; then
+                echo "Container '${name}' ready at ${url} on attempt ${i}/${max_attempts}."
+                return 0
+              fi
+              sleep "$interval"
+            done
+            echo "Timed out waiting for '${name}' at ${url} after ${max_attempts} attempts (${interval}s interval)."
+            diagnose_failure "$name" "$url"
+            return 1
+          }
+
+          docker run -d --name sapfs_ci_be --network sapfs_ci_net --network-alias backend \
+            -p 127.0.0.1:8000:8000 \
             -e POSTGRES_HOST=sapfs_ci_pg -e POSTGRES_PORT=5432 \
             -e POSTGRES_USER=sapfs_ci -e POSTGRES_PASSWORD='ci@Pass:1#?' -e POSTGRES_DB=sapfs_ci_db \
             -e REDIS_URL=redis://sapfs_ci_redis:6379 \
@@ -138,12 +191,9 @@ jobs:
             -e DEBUG=false \
             sapfs-backend:ci
 
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/health | grep -q '"healthy"'; then break; fi
-            sleep 2
-          done
+          wait_for_http sapfs_ci_be "http://127.0.0.1:8000/health" '"healthy"' 30 2
 
-          python3 - <<'PY'
+          if ! python3 - <<'PY'
           import json, urllib.request
           def req(path, method="GET", body=None, token=None):
               data = json.dumps(body).encode() if body is not None else None
@@ -181,16 +231,48 @@ jobs:
 
           st, diag = req("/api/v2/agents/evaluation/diagnostics", "GET", None, tok)
           assert st == 200 and diag["available"] is True and diag["n_test_samples"] > 0, diag
-          print("CI container runtime smoke tests passed cleanly!")
+          print("CI backend runtime smoke tests passed cleanly!")
           PY
+          then
+            diagnose_failure sapfs_ci_be "http://127.0.0.1:8000/health"
+            exit 1
+          fi
 
-          docker run -d --name sapfs_ci_fe --network sapfs_ci_net -p 127.0.0.1:3000:80 sapfs-frontend:ci
-          curl -fsS http://127.0.0.1:3000/ | grep -qi "<!doctype html"
+          docker run -d --name sapfs_ci_fe --network sapfs_ci_net --network-alias frontend \
+            -p 127.0.0.1:3000:80 sapfs-frontend:ci
+          wait_for_http sapfs_ci_fe "http://127.0.0.1:3000/" "<!doctype html" 20 1
+          docker exec sapfs_ci_fe nginx -t || { diagnose_failure sapfs_ci_fe "http://127.0.0.1:3000/"; exit 1; }
+
+          docker run -d --name sapfs_ci_nginx --network sapfs_ci_net \
+            -p 127.0.0.1:8080:80 \
+            -v "$PWD/deployment/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+            nginx:alpine
+          wait_for_http sapfs_ci_nginx "http://127.0.0.1:8080/" "<!doctype html" 20 1
+          docker exec sapfs_ci_nginx nginx -t || { diagnose_failure sapfs_ci_nginx "http://127.0.0.1:8080/"; exit 1; }
+          curl -fsS --max-time 5 http://127.0.0.1:8080/health | grep -q '"healthy"' || { diagnose_failure sapfs_ci_nginx "http://127.0.0.1:8080/health"; exit 1; }
+          if ! python3 - <<'PY'
+          import json, urllib.request
+          req = urllib.request.Request(
+              "http://127.0.0.1:8080/api/v1/auth/login",
+              data=json.dumps({"email": "admin@sapfs.edu", "password": "Admin@123"}).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              body = json.loads(resp.read().decode())
+              assert resp.status == 200 and "access_token" in body, body
+          print("CI Nginx same-origin /api/v1 proxy smoke test passed cleanly!")
+          PY
+          then
+            diagnose_failure sapfs_ci_nginx "http://127.0.0.1:8080/api/v1/auth/login"
+            diagnose_failure sapfs_ci_be "http://127.0.0.1:8000/health"
+            exit 1
+          fi
 
       - name: Cleanup smoke test containers
         if: always()
         run: |
-          docker rm -f sapfs_ci_fe sapfs_ci_be sapfs_ci_redis sapfs_ci_pg >/dev/null 2>&1 || true
+          docker rm -f sapfs_ci_nginx sapfs_ci_fe sapfs_ci_be sapfs_ci_redis sapfs_ci_pg >/dev/null 2>&1 || true
           docker network rm sapfs_ci_net >/dev/null 2>&1 || true
 
       - name: Security scan
